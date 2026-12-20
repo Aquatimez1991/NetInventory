@@ -150,8 +150,9 @@ const api: Gateway = {
     if (offset >= targets.length) snapshot = { ...snapshot, phase: "finished", inFlight: 0 };
     return snapshot;
   },
-  exportReport: async () => {
-    throw "El laboratorio de interfaz no escribe archivos. Usa los ejemplos sintéticos generados por las pruebas Rust.";
+  exportReport: async (id, format, edition) => {
+    if (id !== snapshot.id) throw "Escaneo incorrecto";
+    throw `Prueba sin escritura · ${edition === "technical" ? "Con anexo técnico" : "Ejecutivo"} · ${format.toUpperCase()}`;
   },
   inspect: async (mode) => fixture(mode, false),
   verify: async (id, target) => {

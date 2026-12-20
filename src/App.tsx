@@ -30,6 +30,7 @@ import {
   type Target,
   subnet,
   type Gateway,
+  type Edition,
   type Network as Adapter,
   type Preview,
   type Action,
@@ -76,6 +77,10 @@ export function Modal({
 }
 function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: () => void }) {
   const [format, setFormat] = useState<"pdf" | "docx">("pdf");
+  const [edition, setEdition] = useState<Edition>("executive");
+  const technical = edition === "technical";
+  const rows = scan.snapshot.rows;
+  const attempts = rows.filter((row) => row.diagnostic || row.issue).length;
   const [writing, setWriting] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -85,7 +90,7 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
     setError("");
     setNotice("");
     try {
-      const saved = await api.exportReport(scan.preview.id, format);
+      const saved = await api.exportReport(scan.preview.id, format, edition);
       setNotice(saved ? "Informe guardado." : "Guardado cancelado.");
     } catch (err) {
       setError(failure(err));
@@ -95,7 +100,7 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
   }
   return (
     <Modal
-      title="Informe ejecutivo"
+      title="Exportar informe"
       close={() => {
         if (!writing) close();
       }}
@@ -104,13 +109,63 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
         <strong>{phases[scan.snapshot.phase]}</strong> · {scan.snapshot.rows.length} de{" "}
         {scan.preview.targets.length} IP examinadas.
       </p>
-      <p>
-        El documento resume la respuesta ICMP de todo el rango, incluidos los errores y las direcciones
-        sin examinar. Los filtros y favoritos no cambian los totales.
-      </p>
-      <p>
-        Omite direcciones IP, MAC, nombres y datos de inventario. No evalúa la instalación de Cortex XDR.
-      </p>
+      <fieldset
+        className="reportChoice"
+        disabled={writing}
+        onChange={() => {
+          setNotice("");
+          setError("");
+        }}
+      >
+        <legend>Contenido</legend>
+        <label>
+          <input
+            type="radio"
+            name="edition"
+            checked={!technical}
+            onChange={() => setEdition("executive")}
+          />
+          <span>
+            <strong>Ejecutivo</strong>Panel de red y antivirus, indicios de Cortex XDR y acción
+            recomendada. Sin IP ni nombres.
+          </span>
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="edition"
+            disabled={!rows.length}
+            checked={technical}
+            onChange={() => setEdition("technical")}
+          />
+          <span>
+            <strong>Ejecutivo con anexo técnico</strong>Agrega una fila por IP examinada con nombre,
+            sistema, antivirus registrados, evidencia de Cortex y estado de consulta.
+          </span>
+        </label>
+      </fieldset>
+      <div className="reportHint">
+        {attempts ? (
+          <p>
+            <strong>
+              {attempts} de {rows.length} IP con consulta de inventario.
+            </strong>{" "}
+            Una fuente vacía o inaccesible no acredita ausencia de antivirus.
+          </p>
+        ) : rows.length ? (
+          <p>
+            Sin inventario. Para incluir productos, usa <strong>Consultar…</strong> en la tabla y elige
+            Seguridad o Completo.
+          </p>
+        ) : (
+          <p>No hay filas para el anexo. El panel mostrará las direcciones pendientes.</p>
+        )}
+        {technical && (
+          <p className="caution">
+            <TriangleAlert /> Contiene identificadores de red. Guárdalo solo en una carpeta autorizada.
+          </p>
+        )}
+      </div>
       <label className="format">
         Formato del informe
         <select
@@ -126,7 +181,9 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
           <option value="docx">Word editable (.docx)</option>
         </select>
       </label>
-      <p>Elige un nombre nuevo en una carpeta autorizada.</p>
+      <p>
+        Se incluye todo el escaneo, sin aplicar los filtros de la tabla. Usa un nombre de archivo nuevo.
+      </p>
       {error && (
         <div className="alert" role="alert">
           {error}
@@ -593,7 +650,7 @@ export function App({ api }: { api: Gateway }) {
               className="export"
               title={
                 scan && !running
-                  ? "Exportar el resumen ICMP en PDF o Word"
+                  ? "Exportar el panel ejecutivo y el anexo opcional en PDF o Word"
                   : "Disponible tras finalizar o cancelar el escaneo"
               }
               disabled={!scan || disabled}
@@ -846,7 +903,7 @@ export function App({ api }: { api: Gateway }) {
             </span>
           </>
         )}
-        <span className="version">v0.2.0</span>
+        <span className="version">v0.2.1</span>
       </footer>
       {recheck && scan && (
         <Recheck

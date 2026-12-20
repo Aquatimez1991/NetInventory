@@ -1,5 +1,32 @@
 # Estado del desarrollo · 20/12/2026
 
+## 0.2.1 · Panel ejecutivo y anexo técnico
+
+Entrega local sobre 70050ad. Incremento de RF08 y RF09 en F3 con [criterios del informe](DECISIONES.md#adr-014--panel-ejecutivo-y-anexo-técnico-opcional--20122026) y [guía de uso](../README.md#informes-en-pdf-y-word). El operador puede exportar un panel ejecutivo sin identificadores o el mismo panel seguido del inventario por IP examinada. Ambos están disponibles como PDF y Word editable. Se emplean las lecturas ya realizadas en el trabajo, sin nuevas sondas. No se ejecutó un escaneo ni una sesión real de inventario durante estas pruebas.
+
+El cambio afecta al motor en `crates/engine/src/job.rs` e `inventory.rs`, la recepción del resultado en `src-tauri/src/main.rs`, los dos generadores en `src-tauri/src/executive/`, el diálogo, el contrato de interfaz, el laboratorio de pruebas y las versiones del paquete. No se agregaron dependencias. Se revisaron los cambios en Git. La entrega queda local sin envío al remoto.
+
+| Verificación | Resultado |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline --locked -- -D warnings`, `cargo test --workspace --offline --locked` | Pasaron 21 pruebas del motor y 7 de informes. Incluyen sustitución de una lectura anterior, aislamiento entre trabajos, cobertura nula, cancelación, caracteres especiales, 1024 filas, paginación, exclusión de identificadores y protección contra sobrescritura. |
+| `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build` con comprobación de tipos | Pasaron el análisis, las 6 pruebas de frontend y el build de producción. Se verificó que el JS compilado excluye los identificadores de prueba inspeccionados. |
+| Selector de informe en Chrome con Playwright | Tras consultar una IP sintética en Seguridad, la opción inicial fue Ejecutivo. El doble confirmó la petición de PDF ejecutivo y de Word con anexo. Se observó el aviso de identificadores. Consola sin errores ni advertencias. El laboratorio no escribe documentos desde la UI. |
+| PDF y DOCX de ejemplo | Se validaron los XML de los dos DOCX y que no contienen relaciones externas. Se renderizaron con LibreOffice y Poppler y se revisaron las seis páginas de los cuatro ejemplos. Poppler avisó de la fuente Symbol al abrir el PDF directo. La plantilla usa Helvetica y Helvetica Bold. Se verificó además la visualización con PDFium y la extracción del contenido. No se verificó la paginación en Microsoft Word. |
+| `npm.cmd run tauri -- build --bundles nsis -- --offline --locked`, `7z t` y `Get-FileHash` | Ejecutable y paquete NSIS 0.2.1 x64 generados. Integridad verificada. Sin firma institucional, instalación ni actualización. Con Vite cerrado se comprobó el inicio del ejecutable, los tres modos, Informe inactivo con cero resultados y cierre normal. |
+
+El ejemplo tiene ocho IP examinadas, cinco respuestas ICMP y seis intentos de inventario. Tres IP aportaron productos, una fuente no devolvió registros, dos intentos no aportaron datos suficientes y dos IP quedaron sin consultar. Se verificaron los porcentajes 62,5 % y 37,5 % sobre las ocho examinadas. Las ocho direcciones aparecen una sola vez en la tabla técnica. La primera página de ambas ediciones queda sin identificadores.
+
+Para reproducir los ejemplos sintéticos, en PowerShell usa `$env:NETINVENTORY_WRITE_SAMPLES='yes'`, ejecuta `cargo test --locked --offline -p netinventory render_both_formats_from_same_summary` y retira la variable con `Remove-Item Env:NETINVENTORY_WRITE_SAMPLES`. El caso escribe o reemplaza únicamente `Ejecutivo` y `Con-anexo-tecnico` en PDF y DOCX en `output/reports/0.2.1/`. Estos ejemplos y los binarios quedan excluidos de Git.
+
+| Archivo en `output/NetInventory-0.2.1-windows-x64/` | SHA-256 |
+|---|---|
+| netinventory.exe | `6AD6A6AB9C28B7CAD7453A4608C15681913D89C85E61CA8B93DD23951F19D272` |
+| NetInventory_0.2.1_x64-setup.exe | `53B08FAA361C56CDB9E7D06D2E6A501C1AD2384EB7703A59A79576A811A67A41` |
+
+**Pendiente de aceptación.** Contrastar los resultados de Windows y Cortex con equipos de referencia autorizados y probar el guardado mediante el diálogo nativo con ese inventario. La aplicación diferencia los registros de Security Center de la protección efectiva. No hay firmas de Cortex validadas. El anexo usa todos los resultados del trabajo. Persistencia, filtrado de exportación y CSV/XLSX continúan pendientes. Las pruebas sintéticas no cierran las fases del producto.
+
+## Antecedentes de la versión 0.2.0
+
 **0.2.0 preliminar para Windows x64**. Incremento local sobre 5e4b3c0. [Guía de modos](../README.md) · [Decisiones de esta versión](DECISIONES.md#adr-011--modos-y-consentimiento-por-equipo--20122026) · [Captura con datos sintéticos](images/inventario-sintetico.png).
 
 El usuario identificó que 0.1.1 solo ofrecía el escaneo rápido. Este corte incorpora Seguridad y Completo en la barra principal y en la consulta individual. En un rango, el descubrimiento examina todas las IP y el inventario se aprueba por equipo. No hay campañas automáticas de autenticación. Se mantiene el carácter preliminar hasta disponer de la matriz de referencia de Windows.

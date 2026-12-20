@@ -1,4 +1,4 @@
-# NetInventory · 0.2.0 preliminar
+# NetInventory · 0.2.1 preliminar
 
 Aplicación local de Windows x64 para descubrir direcciones IPv4 en una red privada autorizada y consultar el inventario de un equipo de Windows con la sesión del operador. Al abrir solo lista las interfaces. No guarda contraseñas ni inicia escaneos.
 
@@ -29,17 +29,29 @@ Para revisar la estación actual sin escanear una red, abre **Este equipo**, eli
 
 Introduce el nombre DNS completo confirmado por TI. La estación y el equipo deben compartir el dominio DNS de Windows. El nombre debe resolver a una única dirección, la IP aprobada. Los nombres de la caché no autorizan consultas. El cliente usa Windows PowerShell del sistema y una sesión CIM mediante WinRM y Kerberos. Requiere WinRM ya configurado y permisos de lectura. No se admite autenticación por IP, grupos de trabajo remotos ni credenciales alternativas. Si falla la identidad o el acceso, consulta al administrador. No reduzcas las protecciones de Windows.
 
-La fuente de programas remotos es [Win32_InstalledWin32Program](https://learn.microsoft.com/en-us/windows/win32/wmisdk/win32-installedwin32program). Su cobertura difiere de HKLM y Microsoft no indica soporte en Server. Una fuente no compatible o vacía no acredita ausencia. La columna Fabricante procede del inventario de Windows. No se incluye un catálogo OUI. El informe ejecutivo resume solo la fase de red.
+La fuente de programas remotos es [Win32_InstalledWin32Program](https://learn.microsoft.com/en-us/windows/win32/wmisdk/win32-installedwin32program). Su cobertura difiere de HKLM y Microsoft no indica soporte en Server. Una fuente no compatible o vacía no acredita ausencia. La columna Fabricante procede del inventario de Windows. No se incluye un catálogo OUI. El informe puede incluir la última consulta de inventario de cada fila.
 
 La acción de escaneo está limitada a 1024 IP únicas, ocho consultas en vuelo y 25 inicios por segundo por proceso. Se excluyen la dirección de red y la de difusión en CIDR hasta /30. Se incluyen los extremos en /31 y /32 si son válidos en la interfaz. No ejecutes varias instancias al mismo tiempo. Todavía no hay política institucional de segmentos aprobados ni historial persistente.
 
-## Informe ejecutivo
+## Informes en PDF y Word
 
-Al finalizar o cancelar un escaneo, pulsa **Informe**, selecciona **PDF** o **Word editable (.docx)** y elige **Guardar como…**. Usa un nombre nuevo en una carpeta autorizada. Los documentos no requieren una instalación de Office para generarse. La tabla de Word queda editable.
+Al terminar o cancelar el escaneo, abre **Informe**. Si solo ejecutaste Rápido y quieres identificar los antivirus, primero pulsa **Consultar…** en las filas autorizadas y elige Seguridad o Completo. La revisión independiente de **Este equipo** queda fuera del trabajo. Exportar no inicia consultas.
 
-El resumen incluye inicio UTC, duración, estado, direcciones examinadas, respuestas ICMP, errores, direcciones sin respuesta y sin examinar. La tasa de respuesta usa como denominador las direcciones examinadas, incluidos los errores. Si no se inició ninguna consulta se indica que la tasa no está disponible. El informe cubre el descubrimiento completo aunque se hayan aplicado filtros o se esté viendo Favoritos.
+| Contenido | Uso |
+|---|---|
+| **Ejecutivo** | Un panel de una página con resultados de red, registros de antivirus, inventarios parciales, indicios de Cortex XDR y una acción recomendada. Omite IP y nombres. Es la opción inicial. |
+| **Ejecutivo con anexo técnico** | Conserva el panel y añade una tabla por IP examinada con nombre y sistema si se conocen, respuesta ICMP, modo, fecha UTC, estado de lectura, productos de Security Center e indicios de Cortex con versión y servicio cuando existen. Contiene identificadores internos. |
 
-Se excluyen las direcciones individuales, las MAC, los nombres de equipo e interfaz y las lecturas de inventario local y remoto. El archivo guardado permanece en la ubicación elegida tras salir. La aplicación no lo sube a ningún servicio. Evita ubicaciones sincronizadas si tu política exige almacenamiento exclusivamente local.
+Elige **PDF** o **Word editable (.docx)** y pulsa **Guardar como…** en una carpeta autorizada. Usa un nombre nuevo. La aplicación incluye el trabajo completo aunque tengas filtros o favoritos. El documento permanece tras cerrar NetInventory y su carpeta podría sincronizarse. No se exportan MAC, números de serie, credenciales ni el listado general de software. Word conserva los nombres Unicode. El PDF representa los caracteres fuera de su alfabeto mediante códigos entre corchetes.
+
+El desglose de red usa las IP seleccionadas. La tasa de respuesta ICMP y el desglose de antivirus usan las examinadas. El texto principal indica cuántas IP con solicitud de inventario devolvieron al menos un antivirus. Si una dirección registra varios productos se cuenta una sola vez. Una IP puede corresponder a un equipo con varias direcciones. El panel no es una tasa de protección institucional.
+
+- **Con antivirus registrado** indica que Security Center devolvió al menos un producto. No garantiza que esté activo ni actualizado.
+- **Sin registros en la fuente** indica que la lectura terminó correctamente sin productos. No demuestra ausencia de antivirus.
+- **Sin datos suficientes** identifica lecturas sin evidencia por fallo, cobertura parcial o fuente no compatible.
+- **Sin consulta de inventario** identifica IP examinadas solo en la fase de red.
+
+Se conserva la última consulta de cada IP del trabajo en memoria. Si una nueva lectura falla, el informe deja de presentar los productos anteriores. Las direcciones canceladas antes de iniciar la sonda solo se cuentan en el panel. Sin direcciones examinadas, la tasa indica N/D y se deshabilita el anexo.
 
 ## Interpretación
 

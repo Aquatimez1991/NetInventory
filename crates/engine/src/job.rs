@@ -1,10 +1,11 @@
 use crate::{
     discovery::Outcome,
-    inventory::{Mode, Report},
+    inventory::{Mode, Report, Status},
     scope::{self, Interface},
 };
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     net::Ipv4Addr,
     sync::{Arc, Mutex, MutexGuard},
     thread,
@@ -69,8 +70,71 @@ pub struct Snapshot {
     pub rows: Vec<Observation>,
 }
 
+/// Minimal in-memory evidence for export. Excludes the software list, BIOS
+/// serial, service inventory, credentials and untrusted diagnostic messages.
+#[derive(Clone, Debug)]
+pub struct InventoryEvidence {
+    pub at: u64,
+    pub mode: Mode,
+    pub status: Status,
+    pub name: String,
+    pub os: String,
+    pub antivirus: Status,
+    pub registered: Vec<String>,
+    pub candidates: Vec<String>,
+    pub versions: Vec<String>,
+    pub services: Vec<String>,
+}
+
+impl InventoryEvidence {
+    fn failed(at: u64, mode: Mode, status: Status) -> Self {
+        Self {
+            at,
+            mode,
+            status,
+            name: String::new(),
+            os: String::new(),
+            antivirus: Status::NotAttempted,
+            registered: vec![],
+            candidates: vec![],
+            versions: vec![],
+            services: vec![],
+        }
+    }
+    fn from_report(at: u64, report: &Report) -> Self {
+        let av = report.sources.iter().find(|s| s.antivirus);
+        let mut registered = av
+            .filter(|s| matches!(s.status, Status::Success | Status::Partial))
+            .map(|s| s.detail.clone())
+            .unwrap_or_default();
+        registered.retain(|s| !s.trim().is_empty());
+        registered.sort();
+        registered.dedup();
+        Self {
+            at,
+            mode: report.mode,
+            status: report.inventory,
+            name: report.name.clone(),
+            os: report.os.clone(),
+            antivirus: av.map_or(Status::NotAttempted, |s| s.status),
+            registered,
+            candidates: report.products.clone(),
+            versions: report.versions.clone(),
+            services: report.service_states.clone(),
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ReportedHost {
+    pub observation: Observation,
+    pub inventory: Option<InventoryEvidence>,
+}
+
 #[derive(Clone, Debug)]
 pub struct ReportData {
+    pub mode: Mode,
+    pub hosts: Vec<ReportedHost>,
     pub started_at: u64,
     pub elapsed_ms: u64,
     pub phase: Phase,
@@ -89,6 +153,7 @@ struct Job {
     issued: usize,
     sequence: u64,
     rows: Vec<Observation>,
+    inventory: BTreeMap<Ipv4Addr, InventoryEvidence>,
 }
 
 impl Job {
@@ -133,7 +198,7 @@ impl Drop for Diagnostic {
 }
 
 pub struct InventoryTask {
-    _slot: Diagnostic,
+    slot: Diagnostic,
     interface: Interface,
     request: InventoryRequest,
 }
@@ -149,7 +214,23 @@ pub struct InventoryRequest {
 }
 
 impl InventoryTask {
-    pub fn inspect(self) -> Result<Report, &'static str> {
+    // Only commit an accepted result. A late worker retains its slot but
+    // cannot replace a timeout or a more recent reading.
+    pub fn record(&self, at: u64, result: Result<&Report, Status>) {
+        let mut state = self.slot.0.lock();
+        if let Some(job) = state
+            .job
+            .as_mut()
+            .filter(|j| j.preview.id == self.request.id)
+        {
+            let evidence = match result {
+                Ok(report) => InventoryEvidence::from_report(at, report),
+                Err(status) => InventoryEvidence::failed(at, self.request.mode, status),
+            };
+            job.inventory.insert(self.request.ip, evidence);
+        }
+    }
+    pub fn inspect(&self) -> Result<Report, &'static str> {
         let request = &self.request;
         let current = crate::discovery::interfaces()?;
         if !current.contains(&self.interface) {
@@ -187,7 +268,7 @@ impl Engine {
         }
         let job = state
             .job
-            .as_ref()
+            .as_mut()
             .filter(|j| {
                 j.preview.id == request.id
                     && j.duration.is_some()
@@ -195,6 +276,11 @@ impl Engine {
             })
             .ok_or(STALE)?;
         let interface = job.preview.interface.clone();
+        // Never export a previous successful read after a failed recheck.
+        job.inventory.insert(
+            request.ip,
+            InventoryEvidence::failed(now_ms(), request.mode, Status::IdentityMismatch),
+        );
         if request.ip == interface.ip {
             if !request.host.is_empty() {
                 return Err(STALE);
@@ -207,7 +293,7 @@ impl Engine {
         state.pending = None;
         state.diagnostic = true;
         Ok(InventoryTask {
-            _slot: Diagnostic(self.clone()),
+            slot: Diagnostic(self.clone()),
             interface,
             request,
         })
@@ -312,6 +398,7 @@ impl Engine {
             issued: 0,
             sequence: 0,
             rows: vec![],
+            inventory: BTreeMap::new(),
         });
         let engine = self.clone();
         thread::Builder::new()
@@ -405,7 +492,7 @@ impl Engine {
         Ok(())
     }
 
-    /// Read only aggregate counts from the sealed job. No UI-supplied results.
+    /// Take a coherent copy of discovery and the last authorized per-IP reads.
     pub fn report(&self, id: u32) -> Result<ReportData, &'static str> {
         let state = self.lock();
         let job = state
@@ -413,10 +500,15 @@ impl Engine {
             .as_ref()
             .filter(|j| j.preview.id == id)
             .ok_or(STALE)?;
+        if state.diagnostic {
+            return Err(BUSY);
+        }
         let duration = job
             .duration
             .ok_or("Espera a que el trabajo termine o se cancele.")?;
         let mut data = ReportData {
+            mode: job.preview.mode,
+            hosts: Vec::with_capacity(job.rows.len()),
             started_at: job.started_at,
             elapsed_ms: duration.as_millis() as u64,
             phase: job.phase,
@@ -426,12 +518,17 @@ impl Engine {
             errors: 0,
         };
         for row in &job.rows {
+            data.hosts.push(ReportedHost {
+                observation: row.clone(),
+                inventory: job.inventory.get(&row.ip).cloned(),
+            });
             match row.result {
                 Outcome::Observed { .. } => data.observed += 1,
                 Outcome::NoResponse => data.no_response += 1,
                 Outcome::Error { .. } => data.errors += 1,
             }
         }
+        data.hosts.sort_unstable_by_key(|h| h.observation.ip);
         Ok(data)
     }
 
@@ -568,6 +665,88 @@ mod tests {
             })
             .is_ok()
         );
+    }
+
+    #[test]
+    fn report_retains_only_latest_evidence_and_only_for_its_job() {
+        let engine = Engine::default();
+        let id = engine.preview(nic(), "10.0.0.1", Mode::Quick).unwrap().id;
+        engine
+            .run(id, true, &[nic()], |_, _| Outcome::NoResponse)
+            .unwrap();
+        wait(&engine, id, |v| v.phase == Phase::Finished);
+        let request = || InventoryRequest {
+            id,
+            ip: Ipv4Addr::new(10, 0, 0, 1),
+            mode: Mode::Security,
+            host: "pc.lab.test".into(),
+            approved: true,
+        };
+        let task = engine.inventory_task(request(), Some("lab.test")).unwrap();
+        assert!(engine.report(id).is_err());
+        let report = Report {
+            mode: Mode::Security,
+            remote: true,
+            rule: "test",
+            installation: "inconclusive",
+            inventory: Status::Partial,
+            name: "LAB".into(),
+            os: "Windows".into(),
+            manufacturer: String::new(),
+            model: String::new(),
+            versions: vec![],
+            products: vec![],
+            service_states: vec![],
+            sources: vec![
+                crate::inventory::Source {
+                    antivirus: false,
+                    name: "Other",
+                    group: "software",
+                    at: 10,
+                    status: Status::Success,
+                    detail: vec!["Unrelated".into()],
+                },
+                crate::inventory::Source {
+                    antivirus: true,
+                    name: "test",
+                    group: "security",
+                    at: 10,
+                    status: Status::Success,
+                    detail: vec!["Lab AV".into(), "Lab AV".into()],
+                },
+            ],
+        };
+        task.record(11, Ok(&report));
+        drop(task);
+        let data = engine.report(id).unwrap();
+        let current = data.hosts[0].inventory.as_ref().unwrap();
+        assert_eq!(current.registered, ["Lab AV"]);
+        assert_eq!(current.at, 11);
+        assert_eq!(current.antivirus, Status::Success);
+        assert_eq!(data.no_response, 1);
+        let second = engine.inventory_task(request(), Some("lab.test")).unwrap();
+        second.record(20, Err(Status::Timeout));
+        drop(second);
+        let changed = engine.report(id).unwrap();
+        let failed = changed.hosts[0].inventory.as_ref().unwrap();
+        assert_eq!(failed.status, Status::Timeout);
+        assert!(failed.registered.is_empty() && failed.name.is_empty());
+        assert!(engine.inventory_task(request(), None).is_err());
+        assert_eq!(
+            engine.report(id).unwrap().hosts[0]
+                .inventory
+                .as_ref()
+                .unwrap()
+                .status,
+            Status::IdentityMismatch
+        );
+        let next = engine.preview(nic(), "10.0.0.1", Mode::Quick).unwrap().id;
+        engine
+            .run(next, true, &[nic()], |_, _| Outcome::NoResponse)
+            .unwrap();
+        wait(&engine, next, |v| v.phase == Phase::Finished);
+        assert!(engine.report(id).is_err());
+        assert!(engine.report(next).unwrap().hosts[0].inventory.is_none());
     }
 
     #[test]

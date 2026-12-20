@@ -2018,7 +2018,7 @@ dependencies = [
 
 [[package]]
 name = "netinventory"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "netinventory-engine",
  "pdf-writer",
@@ -2033,7 +2033,7 @@ dependencies = [
 
 [[package]]
 name = "netinventory-engine"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ipnet",
  "serde",

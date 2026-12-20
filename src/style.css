@@ -1125,3 +1125,57 @@ fieldset {
     background: var(--tint);
   }
 }
+.reportChoice {
+  display: grid;
+  gap: 7px;
+  margin: 14px 0;
+}
+.reportChoice legend {
+  font-weight: 600;
+  padding: 0;
+  margin-bottom: 6px;
+}
+.reportChoice label {
+  display: flex;
+  padding: 10px;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+}
+.reportChoice label:has(:checked) {
+  background: var(--tint);
+  border-color: var(--blue);
+}
+.reportChoice label:has(:disabled) {
+  opacity: 0.65;
+  cursor: default;
+}
+.reportChoice strong {
+  display: block;
+  color: var(--ink);
+  font-size: 14px;
+  margin-bottom: 2px;
+}
+.reportChoice input {
+  width: 16px;
+  min-height: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  flex: none;
+  accent-color: var(--blue);
+}
+.reportHint {
+  padding: 9px 12px;
+  background: var(--soft);
+  border-radius: 4px;
+}
+.reportHint p {
+  margin: 0;
+  color: var(--text);
+}
+.reportHint p.caution {
+  margin-top: 6px;
+  color: var(--warn);
+}

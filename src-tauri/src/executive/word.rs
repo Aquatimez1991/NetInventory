@@ -1,4 +1,6 @@
-use super::{ACTION, CAUTION, CORTEX, Document, HEADERS, LIMITS, NOTE, SUMMARY, TITLE};
+use super::{
+    CAUTION, Chart, DETAIL_GUIDE, DETAIL_HEAD, DETAIL_NOTE, DETAIL_TITLE, Document, FOOTNOTE, TITLE,
+};
 use std::io::{Cursor, Write};
 use zip::{ZipWriter, write::SimpleFileOptions};
 
@@ -37,25 +39,28 @@ fn styles() -> String {
 <w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:color w:val="1A2529"/><w:sz w:val="22"/><w:lang w:val="es-PE"/></w:rPr></w:style>"#
     );
     for (id, name, size, bold, color, before, after) in [
-        ("Kicker", "Categoría", 20, true, "006357", 0, 200),
-        ("Title", "Title", 50, true, "000000", 0, 300),
-        ("Lead", "Resultado principal", 25, true, "1A2529", 0, 130),
-        ("Info", "Datos del escaneo", 20, false, "45565C", 180, 70),
-        ("Heading1", "heading 1", 30, true, "1A2529", 460, 185),
-        ("Head", "Encabezado de columna", 21, true, "FFFFFF", 0, 0),
-        (
-            "NumberHead",
-            "Encabezado numérico",
-            21,
-            true,
-            "FFFFFF",
-            0,
-            0,
-        ),
-        ("BodyCell", "Dato", 21, false, "1A2529", 0, 0),
-        ("NumberCell", "Cantidad", 22, true, "1A2529", 0, 0),
-        ("Note", "Nota", 20, false, "45565C", 170, 0),
-        ("Footer", "footer", 18, false, "45565C", 0, 0),
+        ("Kicker", "Categoría", 19, true, "00695F", 0, 130),
+        ("Title", "Title", 50, true, "000000", 0, 110),
+        ("Lead", "Hallazgo", 24, true, "142A3C", 200, 175),
+        ("Info", "Datos del escaneo", 19, false, "415567", 0, 30),
+        ("Heading1", "heading 1", 29, true, "142A3C", 260, 60),
+        ("Metric", "Indicador", 18, false, "415567", 0, 20),
+        ("Value", "Valor destacado", 37, true, "00695F", 0, 0),
+        ("Text", "Etiqueta", 20, false, "142A3C", 0, 0),
+        ("Number", "Cantidad", 20, true, "142A3C", 0, 0),
+        ("NumberPct", "Porcentaje", 20, false, "142A3C", 0, 0),
+        ("NumberLabel", "Unidad", 18, true, "415567", 0, 0),
+        ("Bar", "Barra", 8, false, "FFFFFF", 0, 0),
+        ("Note", "Alcance", 19, false, "415567", 30, 30),
+        ("Finding", "Conclusión", 21, true, "142A3C", 190, 80),
+        ("Next", "Recomendación", 22, true, "00695F", 0, 40),
+        ("Head", "Encabezado de columna", 19, true, "FFFFFF", 0, 0),
+        ("Cell", "Detalle", 18, false, "142A3C", 0, 0),
+        ("Address", "Dirección", 18, true, "142A3C", 0, 0),
+        ("Review", "Pendiente de revisión", 18, true, "934513", 0, 0),
+        ("Unknown", "Sin consulta", 18, true, "415567", 0, 0),
+        ("Av", "Registro de antivirus", 18, true, "00695F", 0, 0),
+        ("Footer", "footer", 18, false, "415567", 0, 0),
     ] {
         let weight = if bold { "<w:b/>" } else { "" };
         let keep = if matches!(id, "Title" | "Heading1" | "Kicker") {
@@ -81,66 +86,167 @@ fn styles() -> String {
     out
 }
 
-fn row(index: usize, values: [&str; 3]) -> String {
-    let mut xml = String::from("<w:tr><w:trPr><w:cantSplit/>");
-    if index == 0 {
-        xml.push_str("<w:tblHeader/>")
-    }
-    xml.push_str("</w:trPr>");
-    let color = match index {
-        0 => "006357",
-        1 | 3 => "EEF5F3",
-        _ => "FFFFFF",
-    };
-    for (col, (text, width)) in values.into_iter().zip([2500, 1520, 5780]).enumerate() {
-        let style = match (index == 0, col == 1) {
-            (true, true) => "NumberHead",
-            (true, false) => "Head",
-            (false, true) => "NumberCell",
-            (false, false) => "BodyCell",
-        };
-        xml.push_str(&format!(r#"<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/><w:shd w:val="clear" w:fill="{color}"/></w:tcPr>{}</w:tc>"#,paragraph(style,text)));
-    }
-    xml.push_str("</w:tr>");
-    xml
-}
+const WIDTH: usize = 10200;
+const GREEN: &str = "00695F";
+const PALE: &str = "ECF4F5";
+const WHITE: &str = "FFFFFF";
 
+fn table(columns: &[usize], margin: usize) -> String {
+    let mut s = format!(
+        r#"<w:tbl><w:tblPr><w:tblW w:w="{WIDTH}" w:type="dxa"/><w:tblLayout w:type="fixed"/>
+    <w:tblCellMar><w:top w:w="{margin}" w:type="dxa"/><w:left w:w="95" w:type="dxa"/><w:bottom w:w="{margin}" w:type="dxa"/><w:right w:w="95" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>"#
+    );
+    for width in columns {
+        s.push_str(&format!(r#"<w:gridCol w:w="{width}"/>"#));
+    }
+    s.push_str("</w:tblGrid>");
+    s
+}
+fn cell(width: usize, bg: &str, contents: &str) -> String {
+    format!(
+        r#"<w:tc><w:tcPr><w:tcW w:w="{width}" w:type="dxa"/><w:shd w:val="clear" w:fill="{bg}"/><w:vAlign w:val="center"/></w:tcPr>{contents}</w:tc>"#
+    )
+}
+fn bar_cell(n: usize, fill: &str) -> String {
+    if n == 0 {
+        return String::new();
+    }
+    let w = n * 105;
+    format!(
+        r#"<w:tc><w:tcPr><w:tcW w:w="{w}" w:type="dxa"/><w:gridSpan w:val="{n}"/>
+    <w:tcBorders><w:top w:val="single" w:sz="40" w:color="FFFFFF"/><w:bottom w:val="single" w:sz="40" w:color="FFFFFF"/></w:tcBorders>
+    <w:shd w:val="clear" w:fill="{fill}"/><w:tcMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tcMar></w:tcPr>{}</w:tc>"#,
+        paragraph("Bar", "")
+    )
+}
+fn chart(c: &Chart) -> String {
+    let mut s = paragraph("Heading1", c.title);
+    s.push_str(&paragraph("Info", &c.base));
+    let mut widths = vec![3290];
+    widths.extend([105; 40]);
+    widths.extend([920, 1790]);
+    s.push_str(&table(&widths, 52));
+    s.push_str(r#"<w:tr><w:trPr><w:tblHeader/></w:trPr>"#);
+    s.push_str(&cell(3290, WHITE, &paragraph("Metric", "Resultado")));
+    s.push_str(
+        r#"<w:tc><w:tcPr><w:tcW w:w="4200" w:type="dxa"/><w:gridSpan w:val="40"/></w:tcPr>"#,
+    );
+    s.push_str(&paragraph("Metric", "Distribución"));
+    s.push_str("</w:tc>");
+    s.push_str(&cell(920, WHITE, &paragraph("NumberLabel", "IP")));
+    s.push_str(&cell(1790, WHITE, &paragraph("NumberLabel", "Porcentaje")));
+    s.push_str("</w:tr>");
+    for bar in &c.bars {
+        let n = (bar.ratio() * 40.).round() as usize;
+        let [r, g, b] = bar.color;
+        s.push_str("<w:tr><w:trPr><w:cantSplit/></w:trPr>");
+        s.push_str(&cell(3290, WHITE, &paragraph("Text", bar.label)));
+        s.push_str(&bar_cell(n, &format!("{r:02X}{g:02X}{b:02X}")));
+        s.push_str(&bar_cell(40 - n, "E2E9EE"));
+        s.push_str(&cell(
+            920,
+            WHITE,
+            &paragraph("Number", &bar.count.to_string()),
+        ));
+        s.push_str(&cell(1790, WHITE, &paragraph("NumberPct", &bar.percent())));
+        s.push_str("</w:tr>");
+    }
+    s.push_str("</w:tbl>");
+    s
+}
+fn appendix(doc: &Document) -> String {
+    let label = if doc.label.starts_with("EJEMPLO") {
+        "EJEMPLO SINTÉTICO   /   ANEXO TÉCNICO"
+    } else {
+        "USO INTERNO   /   ANEXO TÉCNICO"
+    };
+    let mut out = paragraph("Kicker", label).replace("</w:pPr>", "<w:pageBreakBefore/></w:pPr>");
+    out.push_str(&paragraph("Heading1", DETAIL_TITLE));
+    out.push_str(&paragraph("Info", &doc.metadata));
+    out.push_str(&paragraph("Note", DETAIL_NOTE));
+    out.push_str(&paragraph("Note", DETAIL_GUIDE));
+    let widths = [2460, 2340, 2860, 2540];
+    out.push_str(&table(&widths, 120));
+    out.push_str("<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>");
+    for (width, title) in widths.into_iter().zip(DETAIL_HEAD) {
+        out.push_str(&cell(width, "142A3C", &paragraph("Head", title)));
+    }
+    out.push_str("</w:tr>");
+    for (index, row) in doc.details.iter().enumerate() {
+        let bg = if index.is_multiple_of(2) { PALE } else { WHITE };
+        out.push_str("<w:tr>");
+        if row
+            .cells
+            .iter()
+            .all(|c| c.len() <= 10 && c.iter().map(String::len).sum::<usize>() < 400)
+        {
+            out.push_str("<w:trPr><w:cantSplit/></w:trPr>");
+        }
+        for (col, (values, width)) in row.cells.iter().zip(widths).enumerate() {
+            let mut content = String::new();
+            for (i, value) in values.iter().enumerate() {
+                let style = match (i, col) {
+                    (0, 0) => "Address",
+                    (0, 2) => match row.av {
+                        super::Av::Registered => "Av",
+                        super::Av::Unchecked => "Unknown",
+                        _ => "Review",
+                    },
+                    _ => "Cell",
+                };
+                content.push_str(&paragraph(style, value));
+            }
+            out.push_str(&cell(width, bg, &content));
+        }
+        out.push_str("</w:tr>");
+    }
+    out.push_str("</w:tbl>");
+    out
+}
 fn body(doc: &Document) -> String {
     let mut xml = format!(
         r#"<w:document xmlns:w="{NS}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>"#
     );
-    xml.push_str(&paragraph("Kicker", doc.label));
-    xml.push_str(&paragraph("Title", TITLE));
-    xml.push_str(&paragraph("Lead", &doc.lead));
-    xml.push_str(&paragraph("Normal", &doc.scope));
-    xml.push_str(&paragraph(
-        "Info",
-        &format!(
-            "Inicio {} · Duración {} · {}",
-            doc.date, doc.duration, doc.state
-        ),
-    ));
-    xml.push_str(&paragraph("Heading1", SUMMARY));
-    xml.push_str(r#"<w:tbl><w:tblPr><w:tblW w:w="9800" w:type="dxa"/><w:tblLayout w:type="fixed"/>
-    <w:tblCellMar><w:top w:w="175" w:type="dxa"/><w:left w:w="165" w:type="dxa"/><w:bottom w:w="175" w:type="dxa"/><w:right w:w="165" w:type="dxa"/></w:tblCellMar>
-    </w:tblPr><w:tblGrid><w:gridCol w:w="2500"/><w:gridCol w:w="1520"/><w:gridCol w:w="5780"/></w:tblGrid>"#);
-    xml.push_str(&row(0, HEADERS));
-    for (i, (label, n, description)) in doc.rows.iter().enumerate() {
-        xml.push_str(&row(i + 1, [label, &n.to_string(), description]));
-    }
-    xml.push_str("</w:tbl>");
     for (style, text) in [
-        ("Note", NOTE),
-        ("Heading1", LIMITS),
-        ("Normal", CORTEX),
-        ("Normal", CAUTION),
-        ("Heading1", ACTION),
-        ("Normal", doc.action),
+        ("Kicker", doc.label),
+        ("Title", TITLE),
+        ("Info", &doc.metadata),
+        ("Info", &doc.timing),
+        ("Lead", &doc.lead),
     ] {
         xml.push_str(&paragraph(style, text));
     }
+    xml.push_str(&table(&[3400; 3], 138));
+    xml.push_str("<w:tr>");
+    for (label, number) in &doc.kpis {
+        xml.push_str(&cell(
+            3400,
+            PALE,
+            &(paragraph("Metric", label) + &paragraph("Value", number)),
+        ));
+    }
+    xml.push_str("</w:tr></w:tbl>");
+    for c in &doc.charts {
+        xml.push_str(&chart(c));
+    }
+    xml.push_str(&paragraph("Finding", &doc.finding));
+    xml.push_str(&paragraph("Note", FOOTNOTE));
+    xml.push_str(&paragraph("Note", CAUTION));
+    xml.push_str(&paragraph("Bar", ""));
+    xml.push_str(&table(&[90, 10110], 140));
+    xml.push_str("<w:tr>");
+    xml.push_str(&cell(90, GREEN, &paragraph("Bar", "")));
+    xml.push_str(&cell(
+        10110,
+        PALE,
+        &(paragraph("Next", "Acción recomendada") + &paragraph("Text", doc.action)),
+    ));
+    xml.push_str("</w:tr></w:tbl>");
+    if !doc.details.is_empty() {
+        xml.push_str(&appendix(doc));
+    }
     xml.push_str(r#"<w:sectPr><w:footerReference w:type="default" r:id="footer"/>
-    <w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1100" w:right="1053" w:bottom="1200" w:left="1053" w:header="630" w:footer="800" w:gutter="0"/>
+    <w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="850" w:right="853" w:bottom="1050" w:left="853" w:header="480" w:footer="610" w:gutter="0"/>
     </w:sectPr></w:body></w:document>"#);
     xml
 }
@@ -149,7 +255,7 @@ pub(super) fn render(doc: &Document) -> zip::result::ZipResult<Vec<u8>> {
     let mut zip = ZipWriter::new(Cursor::new(Vec::new()));
     let footer = format!(
         r#"<w:ftr xmlns:w="{NS}">{}</w:ftr>"#,
-        paragraph("Footer", &doc.footer)
+        paragraph("Footer", &format!("{}        ·        Página ",doc.footer)).replace("</w:p>",r#"<w:fldSimple w:instr="PAGE"/><w:r><w:t xml:space="preserve"> de </w:t></w:r><w:fldSimple w:instr="NUMPAGES"/></w:p>"#)
     );
     for (name, xml) in [
         ("[Content_Types].xml", TYPES),

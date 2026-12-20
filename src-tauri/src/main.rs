@@ -4,12 +4,12 @@ mod executive;
 
 use netinventory_engine::{
     discovery::interfaces,
-    inventory::{Mode, Report, inspect_local},
+    inventory::{Mode, Report, Status, inspect_local},
     job::{Action, Engine, InventoryRequest, Preview, Snapshot, now_ms},
     scope::Interface,
 };
 use serde::Serialize;
-use std::{net::Ipv4Addr, time::Duration};
+use std::{net::Ipv4Addr, sync::Arc, time::Duration};
 use tauri::State;
 
 #[tauri::command]
@@ -84,9 +84,25 @@ async fn verify_selected(
     engine: State<'_, Engine>,
     request: InventoryRequest,
 ) -> Result<DiagnosticReport, &'static str> {
-    let task = engine.inventory_task(request, netinventory_engine::domain().as_deref())?;
-    timed_read(move || task.inspect()).await
+    let task = Arc::new(engine.inventory_task(request, netinventory_engine::domain().as_deref())?);
+    let worker = Arc::clone(&task);
+    let result = timed_read(move || worker.inspect()).await;
+    match &result {
+        Ok(read) => task.record(read.at, Ok(&read.report)),
+        Err(reason) => task.record(
+            now_ms(),
+            Err(if *reason == TIMEOUT {
+                Status::Timeout
+            } else {
+                Status::Error
+            }),
+        ),
+    }
+    result
 }
+
+const TIMEOUT: &str =
+    "Se superaron los 45 s. Resultado no concluyente. Espera a que termine la lectura.";
 
 async fn timed_read(
     read: impl FnOnce() -> Result<Report, &'static str> + Send + 'static,
@@ -102,9 +118,7 @@ async fn timed_read(
         .map_err(|_| "No se pudo iniciar la revisión.")?;
     tokio::time::timeout(Duration::from_secs(45), recv)
         .await
-        .map_err(
-            |_| "Se superaron los 45 s. Resultado no concluyente. Espera a que termine la lectura.",
-        )?
+        .map_err(|_| TIMEOUT)?
         .map_err(|_| "La revisión se interrumpió. No hay resultados válidos.")?
 }
 

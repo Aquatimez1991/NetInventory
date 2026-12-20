@@ -34,6 +34,8 @@ pub enum Status {
 
 #[derive(Debug, Serialize)]
 pub struct Source {
+    #[serde(skip)]
+    pub(crate) antivirus: bool,
     pub name: &'static str,
     pub group: &'static str,
     pub status: Status,
@@ -403,6 +405,7 @@ impl Report {
             Patches => ("Actualizaciones registradas · QFE", "patches"),
         };
         let mut s = Source {
+            antivirus: kind == Kind::Av,
             name,
             group,
             status: batch.status,

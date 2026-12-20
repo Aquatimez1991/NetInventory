@@ -1,4 +1,4 @@
-# NetInventory 0.2.0 · Avisos de terceros
+# NetInventory 0.2.1 · Avisos de terceros
 
 Selección de dependencias directas de ejecución y componentes de interfaz. Inventario de versiones en Cargo.lock y package-lock.json.
 

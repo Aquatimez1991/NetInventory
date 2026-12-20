@@ -78,8 +78,9 @@ export type Diagnostic = {
     sources: { group: Section; at: number; name: string; status: Status; detail: string[] }[];
   };
 };
+export type Edition = "executive" | "technical";
 export interface Gateway {
-  exportReport: (id: number, format: "pdf" | "docx") => Promise<boolean>;
+  exportReport: (id: number, format: "pdf" | "docx", edition: Edition) => Promise<boolean>;
   list: () => Promise<Network[]>;
   preview: (nic: Network, spec: string, mode: Mode) => Promise<Preview>;
   start: (id: number, approved: boolean) => Promise<Snapshot>;

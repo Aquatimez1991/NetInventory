@@ -1,37 +1,214 @@
-//! One aggregate-only model for both local export formats.
+//! Both formats use the same sealed network results and latest inventory reads.
 mod pdf;
 mod word;
-use netinventory_engine::job::{Engine, Phase, ReportData};
+use netinventory_engine::{
+    discovery::Outcome,
+    inventory::{Mode, Status},
+    job::{Engine, InventoryEvidence, Phase, ReportData, ReportedHost},
+};
 use serde::Deserialize;
 use std::{fs::OpenOptions, io::Write, path::Path};
 use time::OffsetDateTime;
 
 const TITLE: &str = "Informe ejecutivo de red";
-const SUMMARY: &str = "Resultados del escaneo";
-const LIMITS: &str = "Qué se pudo verificar";
-const ACTION: &str = "Siguiente paso";
-const NOTE: &str =
-    "Cada dirección IPv4 se cuenta una vez. Un equipo puede tener varias direcciones.";
-const CORTEX: &str = "Este informe de red no certifica la instalación de Cortex XDR.";
-const CAUTION: &str =
-    "La falta de respuesta puede deberse a filtros de red o a problemas de conexión.";
-const HEADERS: [&str; 3] = ["Resultado", "Cantidad", "Interpretación"];
+const DETAIL_TITLE: &str = "Inventario de seguridad por equipo";
+const DETAIL_HEAD: [&str; 4] = [
+    "Equipo y sistema",
+    "Red e inventario",
+    "Antivirus en Windows",
+    "Cortex XDR",
+];
+const DETAIL_NOTE: &str =
+    "Última consulta por IP en UTC. Sin inventario se muestra la hora de la prueba de red.";
+const DETAIL_GUIDE: &str =
+    "Fuente de antivirus · Security Center. Los indicios de Cortex XDR requieren validación.";
+const FOOTNOTE: &str =
+    "Un equipo puede tener varias IP. El registro de un antivirus no acredita protección activa.";
 const INVALID: &str = "El trabajo aún no tiene un resumen coherente.";
+
+#[derive(Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Edition {
+    Executive,
+    Technical,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Av {
+    Registered,
+    Empty,
+    Unavailable,
+    Unchecked,
+}
+impl Av {
+    fn from_read(read: Option<&InventoryEvidence>) -> Self {
+        match read {
+            None => Self::Unchecked,
+            Some(r)
+                if matches!(r.antivirus, Status::Success | Status::Partial)
+                    && !r.registered.is_empty() =>
+            {
+                Self::Registered
+            }
+            Some(r) if r.antivirus == Status::Success => Self::Empty,
+            Some(_) => Self::Unavailable,
+        }
+    }
+}
+fn status(s: Status) -> &'static str {
+    match s {
+        Status::Success => "Lectura completa",
+        Status::Partial => "Lectura parcial",
+        Status::AccessDenied => "Acceso denegado",
+        Status::AuthFailed => "Fallo de autenticación",
+        Status::Timeout => "Tiempo agotado",
+        Status::Unreachable => "Inaccesible",
+        Status::Unsupported => "No compatible",
+        Status::IdentityMismatch => "Identidad sin validar",
+        Status::Error => "Error de lectura",
+        Status::NotAttempted => "Sin consultar",
+    }
+}
+fn mode(m: Mode) -> &'static str {
+    match m {
+        Mode::Quick => "Rápido",
+        Mode::Security => "Seguridad",
+        Mode::Full => "Completo",
+    }
+}
+fn stamp(ms: u64) -> Result<String, &'static str> {
+    let time = OffsetDateTime::from_unix_timestamp((ms / 1000) as i64).map_err(|_| INVALID)?;
+    Ok(format!(
+        "{:02}/{:02}/{} {:02}:{:02}:{:02}",
+        time.day(),
+        u8::from(time.month()),
+        time.year(),
+        time.hour(),
+        time.minute(),
+        time.second()
+    ))
+}
+fn percent(n: usize, total: usize) -> String {
+    if total == 0 {
+        return "N/D".into();
+    }
+    let tenths = (1000 * n + total / 2) / total;
+    format!("{},{} %", tenths / 10, tenths % 10)
+}
+
+struct Bar {
+    label: &'static str,
+    count: usize,
+    total: usize,
+    color: [u8; 3],
+}
+impl Bar {
+    fn ratio(&self) -> f32 {
+        if self.total == 0 {
+            0.
+        } else {
+            self.count as f32 / self.total as f32
+        }
+    }
+    fn percent(&self) -> String {
+        percent(self.count, self.total)
+    }
+}
+struct Chart {
+    title: &'static str,
+    base: String,
+    bars: [Bar; 4],
+}
+
+struct Detail {
+    av: Av,
+    cells: [Vec<String>; 4],
+}
+fn plain(s: &str) -> String {
+    s.chars().filter(|ch|!ch.is_control() && !matches!(*ch,'\u{202a}'..='\u{202e}'|'\u{2066}'..='\u{2069}'|'\u{fffe}'|'\u{ffff}')).collect()
+}
+impl Detail {
+    fn from_host(h: &ReportedHost) -> Result<Self, &'static str> {
+        let obs = &h.observation;
+        let read = h.inventory.as_ref();
+        let mut identity = vec![obs.ip.to_string()];
+        if let Some(name) = read.map(|r| r.name.as_str()).filter(|n| !n.is_empty()) {
+            identity.push(plain(name));
+        } else if let Some(hint) = &obs.hint {
+            identity.push(format!("Referencia · {}", plain(hint)));
+        }
+        if let Some(os) = read.map(|r| r.os.as_str()).filter(|s| !s.is_empty()) {
+            identity.push(plain(os));
+        }
+        let network = match obs.result {
+            Outcome::Observed { latency, .. } => format!("ICMP · {latency} ms"),
+            Outcome::NoResponse => "Sin respuesta ICMP".into(),
+            Outcome::Error { .. } => "Error de red".into(),
+        };
+        let mut access = vec![network];
+        let mut av = Vec::new();
+        let mut cortex = Vec::new();
+        if let Some(r) = read {
+            access.push(mode(r.mode).into());
+            access.push(status(r.status).into());
+            access.push(stamp(r.at)?);
+            match Av::from_read(read) {
+                Av::Registered => {
+                    av.push(
+                        if r.antivirus == Status::Partial {
+                            "Registrado · lectura parcial"
+                        } else {
+                            "Registrado"
+                        }
+                        .into(),
+                    );
+                    av.extend(r.registered.iter().map(|name| plain(name)));
+                }
+                Av::Empty => av.push("Sin registros en la fuente".into()),
+                Av::Unavailable => {
+                    av.push("Sin datos suficientes".into());
+                    if r.antivirus != Status::NotAttempted {
+                        av.push(status(r.antivirus).into());
+                    }
+                }
+                Av::Unchecked => unreachable!(),
+            }
+            cortex.push("No concluyente".into());
+            cortex.extend(r.candidates.iter().map(|v| plain(v)));
+            if !r.versions.is_empty() {
+                cortex.push(format!("Versión · {}", plain(&r.versions.join(", "))));
+            }
+            if !r.services.is_empty() {
+                cortex.push(format!("Servicio · {}", plain(&r.services.join(", "))));
+            }
+        } else {
+            access.push("Sin inventario".into());
+            access.push(stamp(obs.at)?);
+            av.push("Sin consultar".into());
+            cortex.push("Sin verificar".into());
+        }
+        Ok(Self {
+            av: Av::from_read(read),
+            cells: [identity, access, av, cortex],
+        })
+    }
+}
 
 struct Document {
     label: &'static str,
-    state: &'static str,
-    date: String,
-    duration: String,
+    metadata: String,
+    timing: String,
     lead: String,
-    scope: String,
-    rows: [(&'static str, usize, &'static str); 4],
+    kpis: [(&'static str, String); 3],
+    charts: [Chart; 2],
+    finding: String,
     action: &'static str,
     footer: String,
+    details: Vec<Detail>,
 }
 
 impl Document {
-    fn from_job(d: ReportData) -> Result<Self, &'static str> {
+    fn from_job(d: ReportData, edition: Edition) -> Result<Self, &'static str> {
         let checked = d.observed + d.no_response + d.errors;
         let pending = d.targets.checked_sub(checked).ok_or(INVALID)?;
         let state = match d.phase {
@@ -39,105 +216,160 @@ impl Document {
             Phase::Finished if pending == 0 => "Finalizado",
             _ => return Err(INVALID),
         };
-        if d.targets == 0 || d.targets > 1024 {
+        if d.targets == 0 || d.targets > 1024 || d.hosts.len() != checked {
             return Err(INVALID);
         }
-        let time = OffsetDateTime::from_unix_timestamp((d.started_at / 1000) as i64)
-            .map_err(|_| INVALID)?;
-        let date = format!(
-            "{:02}/{:02}/{} {:02}:{:02}:{:02} UTC",
-            time.day(),
-            u8::from(time.month()),
-            time.year(),
-            time.hour(),
-            time.minute(),
-            time.second()
-        );
+        let mut counts = [0; 4];
+        let mut signals = 0;
+        let mut partial = 0;
+        let mut details = vec![];
+        for host in &d.hosts {
+            let read = host.inventory.as_ref();
+            counts[Av::from_read(read) as usize] += 1;
+            if let Some(r) = read {
+                signals += usize::from(!r.candidates.is_empty() || !r.services.is_empty());
+                partial += usize::from(r.status != Status::Success);
+            }
+            if edition == Edition::Technical {
+                details.push(Detail::from_host(host)?);
+            }
+        }
+        let [registered, empty, unavailable, unchecked] = counts;
+        let consulted = checked - unchecked;
+        let network = Chart {
+            title: "Respuesta de red",
+            base: format!(
+                "Base de cálculo · {} IP {}",
+                d.targets,
+                if d.targets == 1 {
+                    "seleccionada"
+                } else {
+                    "seleccionadas"
+                }
+            ),
+            bars: [
+                ("Con respuesta ICMP", d.observed, [0, 117, 105]),
+                ("Sin respuesta ICMP", d.no_response, [85, 111, 142]),
+                ("Error de red", d.errors, [184, 84, 37]),
+                ("Sin examinar", pending, [137, 149, 162]),
+            ]
+            .map(|(label, count, color)| Bar {
+                label,
+                count,
+                total: d.targets,
+                color,
+            }),
+        };
+        let security = Chart {
+            title: "Antivirus registrados en Windows",
+            base: format!(
+                "Security Center · {checked} IP {}",
+                if checked == 1 {
+                    "examinada"
+                } else {
+                    "examinadas"
+                }
+            ),
+            bars: [
+                ("Con antivirus registrado", registered, [0, 117, 105]),
+                ("Sin registros en la fuente", empty, [183, 113, 20]),
+                ("Sin datos suficientes", unavailable, [184, 84, 37]),
+                ("Sin consulta de inventario", unchecked, [85, 111, 142]),
+            ]
+            .map(|(label, count, color)| Bar {
+                label,
+                count,
+                total: checked,
+                color,
+            }),
+        };
         let secs = d.elapsed_ms / 1000;
         let duration = if secs == 0 {
-            "Menos de 1 s".to_string()
-        } else if secs < 60 {
-            format!("{secs} s")
+            "Menos de 1 s".into()
         } else {
             format!("{} min {:02} s", secs / 60, secs % 60)
         };
         let lead = if checked == 0 {
-            "No se examinó ninguna dirección. La tasa de respuesta no está disponible.".into()
+            "El escaneo terminó sin examinar direcciones.".into()
+        } else if consulted == 0 {
+            "Falta consultar el inventario para evaluar los registros de antivirus.".into()
+        } else if registered == 0 && unavailable == consulted {
+            "Ninguna consulta aportó datos suficientes de Security Center.".into()
+        } else if consulted == 1 {
+            if registered == 1 {
+                "Windows registró al menos un antivirus en la IP consultada."
+            } else {
+                "Security Center no devolvió registros para la IP consultada."
+            }
+            .into()
         } else {
-            let pct = (d.observed * 1000 + checked / 2) / checked;
             format!(
-                "Respuesta ICMP en {} de {} {} ({},{} %).",
-                d.observed,
-                checked,
-                if checked == 1 {
-                    "dirección examinada"
-                } else {
-                    "direcciones examinadas"
-                },
-                pct / 10,
-                pct % 10
+                "Windows registró antivirus en {registered} de {consulted} direcciones consultadas."
             )
         };
-        let action = if pending > 0 {
-            "Revisar el alcance autorizado antes de consultar las direcciones sin examinar."
-        } else if d.errors > 0 {
-            "Revisar los errores de consulta y la interfaz elegida antes de repetir el escaneo."
-        } else if d.no_response > 0 {
-            "Contrastar las direcciones sin respuesta con el inventario autorizado de la red."
+        let finding = if consulted == 0 {
+            "Sin lecturas de inventario, se desconoce el estado de los antivirus y de Cortex XDR."
+                .into()
         } else {
-            "Contrastar las direcciones observadas con el inventario autorizado de equipos."
+            format!(
+                "Inventarios parciales o fallidos · {partial} de {consulted}. Indicios de Cortex XDR · {signals} de {consulted}."
+            )
         };
-        let scope = match (pending, d.errors) {
-            (0, 0) => "Se examinó todo el alcance autorizado sin errores de consulta.".into(),
-            (0, 1) => {
-                "Se examinó todo el alcance autorizado. Una consulta terminó con error.".into()
-            }
-            (0, n) => {
-                format!("Se examinó todo el alcance autorizado. Hubo {n} errores de consulta.")
-            }
-            (1, _) if d.targets == 1 => "La única dirección autorizada quedó sin examinar.".into(),
-            (1, _) => format!(
-                "Quedó sin examinar una de las {} direcciones autorizadas.",
-                d.targets
-            ),
-            (n, _) => format!(
-                "Quedaron sin examinar {n} de las {} direcciones autorizadas.",
-                d.targets
-            ),
+        let action = if checked == 0 {
+            "Revisar el alcance autorizado antes de iniciar un nuevo escaneo."
+        } else if unavailable > 0 {
+            "Revisar primero las consultas sin datos y sus permisos de lectura con TI."
+        } else if empty > 0 {
+            "Verificar con TI las IP sin registros antes de concluir que falta un antivirus."
+        } else if unchecked > 0 {
+            "Consultar las IP pendientes en Seguridad o Completo antes de evaluar la cobertura."
+        } else if pending > 0 {
+            "Revisar las IP sin examinar antes de cerrar el inventario."
+        } else if partial > 0 {
+            "Revisar las fuentes incompletas antes de cerrar el inventario."
+        } else {
+            "Contrastar los registros de Windows con el inventario de seguridad de TI."
         };
+        let technical = edition == Edition::Technical;
         Ok(Self {
-            label: "RESUMEN EJECUTIVO",
-            state,
-            date,
-            duration,
-            lead,
-            scope,
-            action,
-            rows: [
-                (
-                    "Observadas",
-                    d.observed,
-                    "La dirección respondió a la solicitud ICMP.",
-                ),
-                (
-                    "Sin respuesta",
-                    d.no_response,
-                    "No se recibió respuesta del destino.",
-                ),
-                (
-                    "Con error",
-                    d.errors,
-                    "La comprobación no pudo completarse.",
-                ),
-                ("Sin examinar", pending, "La consulta no llegó a iniciarse."),
-            ],
-            footer: format!(
-                "NetInventory {} · Respuestas ICMP · Resumen sin identificadores",
-                env!("CARGO_PKG_VERSION")
+            label: if technical {
+                "RESUMEN EJECUTIVO CON ANEXO TÉCNICO"
+            } else {
+                "RESUMEN EJECUTIVO"
+            },
+            metadata: format!(
+                "Inicio {} UTC   ·   Modo {}   ·   {}",
+                stamp(d.started_at)?,
+                mode(d.mode),
+                state
             ),
+            timing: format!("Duración del descubrimiento · {duration}"),
+            lead,
+            kpis: [
+                ("IP examinadas", format!("{checked} de {}", d.targets)),
+                ("Tasa de respuesta ICMP", percent(d.observed, checked)),
+                (
+                    "Consultas de inventario",
+                    format!("{consulted} de {checked}"),
+                ),
+            ],
+            charts: [network, security],
+            finding,
+            action,
+            footer: format!(
+                "NetInventory {}   ·   {}",
+                env!("CARGO_PKG_VERSION"),
+                if technical {
+                    "Uso interno   ·   Contiene identificadores"
+                } else {
+                    "Resumen sin identificadores"
+                }
+            ),
+            details,
         })
     }
 }
+const CAUTION: &str = "Una fuente vacía no demuestra ausencia de antivirus. Cortex XDR sigue sin verificación concluyente.";
 
 #[derive(Clone, Copy, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -189,8 +421,9 @@ pub async fn export_report(
     engine: tauri::State<'_, Engine>,
     id: u32,
     format: Format,
+    edition: Edition,
 ) -> Result<bool, &'static str> {
-    let doc = Document::from_job(engine.report(id)?)?;
+    let doc = Document::from_job(engine.report(id)?, edition)?;
     tauri::async_runtime::spawn_blocking(move || {
         let ext = format.extension();
         let kind = match format {
@@ -198,9 +431,20 @@ pub async fn export_report(
             Format::Docx => "Documento de Word",
         };
         let Some(path) = rfd::FileDialog::new()
-            .set_title("Guardar informe ejecutivo")
+            .set_title(if edition == Edition::Executive {
+                "Guardar informe ejecutivo"
+            } else {
+                "Guardar informe con anexo técnico"
+            })
             .add_filter(kind, &[ext])
-            .set_file_name(format!("NetInventory-informe-{id}.{ext}"))
+            .set_file_name(format!(
+                "NetInventory-{}-{id}.{ext}",
+                if edition == Edition::Executive {
+                    "ejecutivo"
+                } else {
+                    "tecnico"
+                }
+            ))
             .save_file()
         else {
             return Ok(false);
@@ -213,67 +457,4 @@ pub async fn export_report(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    fn fixture() -> ReportData {
-        ReportData {
-            started_at: 1797710400000,
-            elapsed_ms: 19400,
-            phase: Phase::Finished,
-            targets: 1024,
-            observed: 744,
-            no_response: 187,
-            errors: 93,
-        }
-    }
-    #[test]
-    fn denominators_and_terminal_states() {
-        let doc = Document::from_job(fixture()).unwrap();
-        assert!(doc.lead.contains("72,7 %"));
-        assert_eq!(doc.rows.iter().map(|r| r.1).sum::<usize>(), 1024);
-        let mut data = fixture();
-        data.phase = Phase::Running;
-        assert!(Document::from_job(data.clone()).is_err());
-        data.phase = Phase::Cancelled;
-        data.observed = 0;
-        data.no_response = 0;
-        data.errors = 0;
-        let doc = Document::from_job(data.clone()).unwrap();
-        assert!(!doc.lead.contains('%'));
-        assert_eq!(doc.rows[3].1, 1024);
-        data.observed = 1;
-        let doc = Document::from_job(data).unwrap();
-        assert!(doc.lead.contains("100,0 %"));
-        assert_eq!(doc.rows[3].1, 1023);
-    }
-    #[test]
-    fn files_are_new_and_format_bound() {
-        let tmp =
-            std::env::temp_dir().join(format!("netinventory-{}-test.pdf", std::process::id()));
-        assert!(save_new(&tmp, Format::Docx, b"bad").is_err());
-        save_new(&tmp, Format::Pdf, b"first").unwrap();
-        assert!(save_new(&tmp, Format::Pdf, b"second").is_err());
-        assert_eq!(std::fs::read(&tmp).unwrap(), b"first");
-        std::fs::remove_file(tmp).unwrap();
-    }
-    #[test]
-    fn render_both_formats_from_same_summary() {
-        let mut doc = Document::from_job(fixture()).unwrap();
-        doc.label = "EJEMPLO CON DATOS SINTÉTICOS";
-        let pdf = Format::Pdf.bytes(&doc).unwrap();
-        let word = Format::Docx.bytes(&doc).unwrap();
-        assert!(pdf.starts_with(b"%PDF-"));
-        assert!(word.starts_with(b"PK"));
-        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&word)).unwrap();
-        let xml = std::io::read_to_string(zip.by_name("word/document.xml").unwrap()).unwrap();
-        assert!(xml.contains(&doc.lead));
-        assert_eq!(xml.matches("<w:tr>").count(), 5);
-        assert!(!xml.contains("10.0.0."));
-        if std::env::var_os("NETINVENTORY_WRITE_SAMPLES").is_some() {
-            let out = Path::new(env!("CARGO_MANIFEST_DIR")).join("../output/reports");
-            std::fs::create_dir_all(&out).unwrap();
-            std::fs::write(out.join("Ejemplo-ejecutivo.pdf"), pdf).unwrap();
-            std::fs::write(out.join("Ejemplo-ejecutivo.docx"), word).unwrap();
-        }
-    }
-}
+mod tests;

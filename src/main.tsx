@@ -12,7 +12,7 @@ const gateway: Gateway = {
   start: (id, approved) => invoke("start_scan", { id, approved }),
   update: (id, action) => invoke("change_scan", { id, action }),
   snapshot: (id) => invoke("get_snapshot", { id }),
-  exportReport: (id, format) => invoke("export_report", { id, format }),
+  exportReport: (id, format, edition) => invoke("export_report", { id, format, edition }),
   verify: (id, target) => invoke("verify_selected", { request: { id, ...target, approved: true } }),
   inspect: (mode) =>
     isTauri()
