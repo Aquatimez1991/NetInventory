@@ -1,0 +1,49 @@
+# Decisiones técnicas · 19/12/2026
+
+El paquete original contiene ocho Markdown en la raíz. El documento consolidado incluye literalmente las siete piezas y dos plantillas. Conservamos los originales y sus rutas para evitar dos especificaciones editables. [PRD](../PRD.md), [arquitectura](../ARQUITECTURA.md), [fases](../PLAN_DESARROLLO.md), [pruebas](../PRUEBAS.md) y [referencias](../REFERENCIAS.md) siguen vigentes. Las decisiones y el [estado](ESTADO.md) de esta carpeta actualizan solo las plantillas. Las guías de desarrollo y UX se usaron como orientación y no se redistribuyen.
+
+## ADR-001 · Escritorio Windows x64 · adoptado para la primera versión
+
+No había una aplicación previa. Rust separa reglas y acceso a Windows del proceso de presentación. Tauri 2 usa WebView2 instalado y [comandos tipados](https://v2.tauri.app/develop/calling-rust/). React con TypeScript y Vite coincide con el PRD y permite un build estático. Angular era viable pero no había componentes que reutilizar. Se priorizan tabla, accesibilidad, evidencia y mensajes en español. Alternativa egui descartada para mantener la tecnología solicitada. Reabrir si cambia el parque de estaciones o las restricciones de WebView.
+
+## ADR-002 y ADR-005 · Identidad y lecturas · local adoptado, remoto pendiente
+
+La primera prueba usa la sesión actual, WMI nativo con privacidad de paquete, consultas constantes y lectura HKLM por vistas. No hay campo de contraseña ni entrada de namespace o consulta. La [implementación de wmi 0.18.4](https://github.com/ohadravid/wmi-rs/blob/7673bc88b3d49f6547918cd36a0a2c3c15ec9953/src/connection.rs) fija RPC_C_AUTHN_WINNT en set_proxy_blanket. No garantiza Kerberos. El cifrado del paquete no resuelve la identidad de un destino elegido por IP. Por eso no se publica un comando remoto. Se requiere una prueba de transporte autenticado con nombre autorizado, política del administrador y laboratorio. Alternativas pendientes de evaluación son COM directo con autenticación explícita o CIM sobre WinRM ya configurado por TI. No cambiar controles para obtener acceso. Ver [seguridad DCOM](https://learn.microsoft.com/en-us/windows/win32/wmisdk/securing-a-remote-wmi-connection), [consultas WMI por arquitectura](https://learn.microsoft.com/en-us/windows/win32/wmisdk/requesting-wmi-data-on-a-64-bit-platform) e [inventario por registro](https://learn.microsoft.com/en-us/powershell/scripting/samples/working-with-software-installations).
+
+## ADR-003 · Descubrimiento acotado · adoptado para prueba
+
+Motor propio sobre [IcmpSendEcho2Ex](https://learn.microsoft.com/en-us/windows/win32/api/icmpapi/nf-icmpapi-icmpsendecho2ex) para fijar origen, [GetBestRoute2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getbestroute2) para exigir ruta directa y [GetIpNetEntry2](https://learn.microsoft.com/en-us/windows/win32/api/netioapi/nf-netioapi-getipnetentry2) para leer el vecino exacto alcanzable tras una respuesta. Una entrada previa no acredita disponibilidad. Queda pendiente medir cobertura contra ARP activo. Sin DNS, conexiones TCP, controladores ni inferencias de sistema operativo. Revisar tras el laboratorio.
+
+Inspección documental de GitHub del 19/12/2026. Se revisaron metadatos, licencias y manifiestos o README. Solo wmi se incorporó y compiló. No se copiaron fuentes. Las fechas indican la última revisión observada, no un compromiso de mantenimiento.
+
+| Referencia y revisión | Fecha | Licencia observada | Soporte y decisión |
+|---|---|---|---|
+| [nscan 1.7.0](https://github.com/shellrow/nscan/tree/bbc6b6ee49a03fc1f5cbe86e5365c5a9d4a76619) | 01/11/26 | MIT | nex, netdev, Tokio y TLS. Alcance más amplio, requisitos de captura Windows sin validar. Descartado. |
+| [Happy IP Scanner 0.1.0](https://github.com/nikhilakki/happy-ip-scanner/tree/64a166b5888b770ae882d7afab4d79cfbc635e59) | 24/10/26 | MIT | Multiplataforma, eframe y Tokio. Otra UI y soporte Windows sin probar. Solo referencia. |
+| [Angry IP Scanner](https://github.com/angryip/ipscan/tree/5646aa840f4bead5ae491eefc81f5fd3e01e9267) | 16/11/26 | GPL-2.0 según GitHub | Windows con Java 21. Solo referencia de interacción. |
+| [wmi 0.18.4](https://github.com/ohadravid/wmi-rs/tree/7673bc88b3d49f6547918cd36a0a2c3c15ec9953) | 23/10/26 | MIT OR Apache-2.0 según Cargo.toml | Windows COM y windows 0.62.2, sin características opcionales. Solo local. |
+| [Open-AudIT](https://github.com/Opmantek/open-audit/tree/1468aefd81ed006e68e26e4e071805f621a450a5) | 24/11/26 | AGPL-3.0 según GitHub | PHP, Nmap y runtime VC en Windows. Solo referencia de inventario. |
+
+## ADR-004 · Persistencia · propuesta para F3
+
+rusqlite frente a sqlx por su API síncrona adecuada para un escritor local acotado. Referencia evaluada rusqlite 0.38.0 MIT. No se agrega aún. F3 necesita migraciones, recuperación, ACL de usuario, retención de 30 días y purga. En esta entrega los datos operativos viven en memoria y se pierden al salir.
+
+## ADR-006 · Trabajo bloqueante · adoptado con validación pendiente
+
+Un trabajo por proceso y cupos ocupados hasta la salida del worker. ICMP con presupuesto de 1 s. En el diagnóstico local el vencimiento de 45 s impide presentar un resultado tardío y conserva la exclusión mientras siga el hilo. Si COM no vuelve, se necesita cerrar el proceso. Evaluar aislamiento por proceso para inventario remoto. Nunca terminar servicios.
+
+## ADR-007 · Catálogo candidates-0.1.0 · experimental
+
+El [artículo del fabricante](https://knowledgebase.paloaltonetworks.com/KCSArticleDetail?id=kA14u0000004OGWCA2) ilustra una ruta Traps. La [matriz de Windows](https://docs-cortex.paloaltonetworks.com/r/Cortex-Cloud-Runtime-Security/Cortex-XDR-Compatibility-Matrix/Windows) advierte sobre el registro en Security Center de Windows Server. Ninguna fuente valida una firma universal de desinstalación ni servicio. Los textos Cortex XDR y Traps del PRD solo filtran candidatos por nombre. Editor, versión y estado observados son descriptivos. Cero firmas, versiones o arquitecturas validadas. Servicio asociado y protección efectiva desconocidos. Ninguna combinación emite un positivo o negativo confirmado. Cada consulta local indica regla y hora. Reabrir con evidencia fechada y contrastada por el responsable de laboratorio para las versiones objetivo, actualización, residuos y servicios detenidos.
+
+## ADR-008 · Amenazas y alcance · adoptado para prueba
+
+| Riesgo | Control y límite residual |
+|---|---|
+| Alcance inesperado o cambio de ruta | Solo IPv4 RFC1918 del prefijo directamente conectado, entrada explícita, revisión del conjunto exacto, límite de 1024 direcciones y rechazo por defecto. La declaración del operador no sustituye una lista institucional firmada. El enrutamiento puede cambiar entre comprobación y envío. |
+| Robo de identidad o bloqueo de cuenta | Sin credenciales alternativas, transferencia de secretos, conexiones administrativas a otros equipos ni reintentos. |
+| IPC manipulado, entradas extensas, sobrecarga | Revalidación en Rust, sin shell ni plugin de archivos, límites de tamaño, frecuencia y concurrencia. No se considera confiable la presentación. |
+| Datos sensibles o diagnóstico engañoso | Sin logs de resultados, exportación ni historial, solo metadatos de candidatos. Las observaciones se descartan al salir. Proteger la sesión y las capturas. |
+| Manipulación de dependencias y reglas | Lockfiles, catálogo compilado y revisión previa a distribución. Sin firma de código institucional ni auditoría completa de transitivas. |
+
+Los responsables de TI y laboratorio deben aprobar cualquier ampliación de red, política de identidad y cobertura de firmas antes del piloto.

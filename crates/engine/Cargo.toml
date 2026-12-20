@@ -1,0 +1,16 @@
+[package]
+name = "netinventory-engine"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+ipnet = "2.12.2"
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation", "Win32_Networking_WinSock", "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis", "Win32_System_IO"
+] }
+winreg = "0.56"
+wmi = { version = "0.18", default-features = false }
