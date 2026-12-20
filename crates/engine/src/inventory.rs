@@ -34,7 +34,6 @@ pub enum Status {
 
 #[derive(Debug, Serialize)]
 pub struct Source {
-    #[serde(skip)]
     pub(crate) antivirus: bool,
     pub name: &'static str,
     pub group: &'static str,

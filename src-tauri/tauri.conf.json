@@ -1,6 +1,6 @@
 {
   "productName": "NetInventory",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "identifier": "com.aquatimez1991.netinventory",
   "build": {
     "beforeDevCommand": "npm.cmd run dev",

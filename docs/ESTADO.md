@@ -1,5 +1,30 @@
 # Estado del desarrollo · 20/12/2026
 
+## 0.3.0 · Cobertura en redes mixtas
+
+Incremento de RF08 y RF09 de F2 y F3 sobre c9105e3, con revisión de RF05. [Guía de cobertura y firma](COBERTURA.md), [decisiones ADR-015 y ADR-016](DECISIONES.md#adr-015--inventario-en-redes-mixtas-y-revisión-de-la-cobertura--20122026) y [captura sintética](images/cobertura-sintetica.png).
+
+- `src/Coverage.tsx`, `coverageModel.ts`, `coverage.css`, la navegación y el cliente incorporan Cobertura, búsqueda, orden, filtros, detalle, paginación y lotes en memoria. El cotejo con el alcance es opcional y cuenta direcciones únicas. Las observaciones con otra fecha siguen separadas.
+- `src-tauri/src/coverage.rs`, comandos y motor de inventario permiten exportar una ficha mínima de la última revisión de Este equipo. El servidor de escritorio contrasta la IP privada optativa con la estación. Reutiliza la creación de archivos nuevos del exportador. No hay cambios en las consultas de descubrimiento o inventario remoto, ni ejecución de órdenes en los destinos.
+- `scripts/Build-Signed.ps1` prepara la ruta opcional de Authenticode para un puesto de compilación autorizado. El RAR se inspeccionó en memoria. Ningún certificado se instaló, empaquetó o añadió a Git. No se encontró identidad de firma utilizable en los almacenes personales del usuario y del equipo.
+
+| Prueba en Windows | Resultado |
+|---|---|
+| `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline --locked -- -D warnings`, `cargo test --workspace --offline --locked` | Correcto. 21 pruebas de motor, 7 de informes y 2 de fichas. Se comprobó minimización, vigencia, ausencia de dictamen y separación entre fuente vacía e inaccesible. |
+| `npm.cmd run lint`, `npm.cmd test` y `npm.cmd run build` | Análisis, 12 pruebas y compilación con comprobación de tipos correctos. Incluyen 1024 filas, rechazo por tamaño, duplicados, datos contradictorios y fecha futura, varios productos, accesos fallidos y cotejo sin fusión de identidades. Sin los identificadores sintéticos comprobados en el JS de distribución. |
+| Chrome y Playwright, laboratorio aislado | Siete fichas, tres en el filtro combinado, una al buscar Gamma dentro del filtro. Se expandió la evidencia y se conservó el lote tras rechazar un archivo incompatible. Diez IP sintéticas en Rápido y seis direcciones coincidentes. Se revisaron los temas claro y oscuro a 1200 × 768 y 830 × 560. Se probó la petición de guardado local con un doble sin escritura. Sin errores o avisos en la consola del navegador. |
+| `npm.cmd run tauri -- build --bundles nsis -- --offline --locked` | Instalador NSIS x64 creado al repetir con acceso a la caché de Windows después de un error 10013 en el entorno aislado. Inicio nativo sin resultados, Informe deshabilitado y acceso a Cobertura comprobados. Se abrió el selector de WebView2. La automatización de Windows no logró confirmar el archivo en ese diálogo. La importación de extremo a extremo en el ejecutable queda pendiente. |
+| `7z t`, extracción de control, SHA-256 y `Get-AuthenticodeSignature` | Paquete íntegro. El aviso de terceros es idéntico. Los ejecutables portable y extraído difieren solo en los tres bytes del marcador de empaquetado de Tauri, UNK y NSS. Ambos artefactos de distribución figuran sin firma. Sintaxis del script de firma y consulta de certificados comprobadas. No se ejecutó la compilación firmada. |
+
+**Distribución local** en `output/NetInventory-0.3.0-windows-x64/`. Se verificaron las huellas de los tres archivos incluidos en `SHA256SUMS.txt`.
+
+| Archivo | SHA-256 |
+|---|---|
+| netinventory.exe | `30CE5BAA31FF64732F45790F320EE22291A37BA4A5F97A7740B87A4882DFEE1E` |
+| NetInventory_0.3.0_x64-setup.exe | `286B7FC1AD23BF5A8C67666A22A6C1A9D32F0472320A21301859EC8B3B232806` |
+
+**Pendiente.** Las fichas no autentican al emisor ni se incluyen en PDF o Word. Los estados «No detectado · TI» corresponden a dictámenes externos. El motor local conserva indicios sin cerrar RF07. No se han probado redes reales, credenciales, instalación, actualización, firma institucional ni el diálogo nativo de guardado con datos reales. La consulta remota sigue siendo individual en dominio. Quedan pendientes los perfiles delegados y el contraste con equipos de referencia autorizados antes de dar por cerrada F2. Sin publicación remota.
+
 ## 0.2.1 · Panel ejecutivo y anexo técnico
 
 Entrega local sobre 70050ad. Incremento de RF08 y RF09 en F3 con [criterios del informe](DECISIONES.md#adr-014--panel-ejecutivo-y-anexo-técnico-opcional--20122026) y [guía de uso](../README.md#informes-en-pdf-y-word). El operador puede exportar un panel ejecutivo sin identificadores o el mismo panel seguido del inventario por IP examinada. Ambos están disponibles como PDF y Word editable. Se emplean las lecturas ya realizadas en el trabajo, sin nuevas sondas. No se ejecutó un escaneo ni una sesión real de inventario durante estas pruebas.

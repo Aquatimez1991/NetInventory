@@ -1,6 +1,8 @@
 import {
   CircleHelp,
   FileText,
+  FileDown,
+  Shield,
   Moon,
   Sun,
   Monitor,
@@ -38,6 +40,7 @@ import {
   type Diagnostic,
 } from "./model";
 import { Results } from "./Results";
+import { Coverage } from "./Coverage";
 import { ModePicker, InventoryDetail, modeHelp, TargetFields } from "./Inventory";
 import "./style.css";
 
@@ -235,6 +238,12 @@ function Help({ close }: { close: () => void }) {
         clic en la flecha de una fila para ver las fuentes. La estrella marca favoritos dentro del
         escaneo actual. Al iniciar otro escaneo se sustituyen resultados y favoritos.
       </p>
+      <h3>4. Redes mixtas</h3>
+      <p>
+        En «Este equipo», revisa Windows y guarda una ficha JSON. En «Cobertura», importa una o varias
+        fichas autorizadas. Puedes buscar el nombre de un antivirus. Solo los archivos que declaran una
+        verificación completa pueden indicar un producto no detectado por TI.
+      </p>
     </Modal>
   );
 }
@@ -387,13 +396,22 @@ function Recheck({
 function Workstation({
   busy,
   report,
+  interfaces,
   inspect,
+  save,
+  saved,
 }: {
   busy: boolean;
   report: Diagnostic | null;
-  inspect: (mode: InventoryMode) => void;
+  interfaces: Adapter[];
+  inspect: (mode: InventoryMode, ip: string | null) => void;
+  save: (at: number) => void;
+  saved: boolean;
 }) {
   const [mode, setMode] = useState<InventoryMode>("security");
+  const [ip, setIp] = useState("");
+  const [recorded, setRecorded] = useState("");
+  const selected = interfaces.some((n) => n.ip === ip) ? ip : "";
   return (
     <section className="workstation">
       <div className="toolbar">
@@ -409,15 +427,52 @@ function Workstation({
             if (m !== "quick") setMode(m);
           }}
         />
-        <button type="button" className="primary" disabled={busy} onClick={() => inspect(mode)}>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy}
+          onClick={() => {
+            setRecorded(selected);
+            inspect(mode, selected || null);
+          }}
+        >
           <Monitor />
           {busy ? "Revisando…" : "Revisar este equipo"}
         </button>
       </div>
       <p className="localHelp">{modeHelp[mode]}</p>
+      <label className="cardIp">
+        IP en la próxima ficha
+        <select value={selected} disabled={busy} onChange={(e) => setIp(e.target.value)}>
+          <option value="">Omitir IP</option>
+          {interfaces.map((n) => (
+            <option key={`${n.index}-${n.ip}`} value={n.ip}>
+              {n.name} · {n.ip}
+            </option>
+          ))}
+        </select>
+      </label>
       <div aria-live="polite">
         {report ? (
-          <InventoryDetail diagnostic={report} />
+          <>
+            <div className="cardExport">
+              <button
+                type="button"
+                disabled={busy || !report.report.name.trim()}
+                onClick={() => save(report.at)}
+              >
+                <FileDown /> Guardar ficha JSON…
+              </button>
+              <p>
+                {!report.report.name.trim()
+                  ? "Se necesita el nombre del equipo para guardar una ficha."
+                  : saved
+                    ? "Ficha guardada para importar en Cobertura."
+                    : `Nombre, fecha y evidencia de seguridad · ${recorded || "Sin IP"}. Guarda la ficha en una carpeta autorizada.`}
+              </p>
+            </div>
+            <InventoryDetail diagnostic={report} />
+          </>
         ) : busy ? (
           <p>Leyendo fuentes de Windows. Límite de 45 segundos.</p>
         ) : null}
@@ -433,7 +488,10 @@ export function App({ api }: { api: Gateway }) {
   const [lastRead, setLastRead] = useState<{ ip: string; token: number } | null>(null);
   const rescanSpec = useRef<string | null>(null);
   const planned = useRef<{ id: number; target: Target } | null>(null);
-  const [local, setLocal] = useState(false);
+  const [view, setView] = useState<"network" | "local" | "coverage">("network");
+  const local = view === "local";
+  const network = view === "network";
+  const [saved, setSaved] = useState(false);
   const [help, setHelp] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [interfaces, setInterfaces] = useState<Adapter[]>([]);
@@ -620,10 +678,10 @@ export function App({ api }: { api: Gateway }) {
         <nav aria-label="Vistas">
           <button
             type="button"
-            aria-pressed={!local}
+            aria-pressed={network}
             disabled={busy}
             onClick={() => {
-              setLocal(false);
+              setView("network");
               setError("");
             }}
           >
@@ -635,16 +693,27 @@ export function App({ api }: { api: Gateway }) {
             aria-pressed={local}
             disabled={disabled}
             onClick={() => {
-              setLocal(true);
+              setView("local");
               setError("");
             }}
           >
             <Monitor />
             Este equipo
           </button>
+          <button
+            type="button"
+            aria-pressed={view === "coverage"}
+            disabled={disabled}
+            onClick={() => {
+              setView("coverage");
+              setError("");
+            }}
+          >
+            <Shield /> Cobertura
+          </button>
         </nav>
         <div className="utilities">
-          {!local && (
+          {network && (
             <button
               type="button"
               className="export"
@@ -702,16 +771,28 @@ export function App({ api }: { api: Gateway }) {
         <div hidden={!local} className="localPage">
           <Workstation
             report={report}
+            interfaces={interfaces}
             busy={busy}
-            inspect={(localMode) =>
+            saved={saved}
+            save={(at) =>
+              void perform(async () => {
+                setSaved(false);
+                setSaved(await api.saveCard(at));
+              })
+            }
+            inspect={(localMode, ip) =>
               void perform(async () => {
                 setReport(null);
-                setReport(await api.inspect(localMode));
+                setSaved(false);
+                setReport(await api.inspect(localMode, ip));
               })
             }
           />
         </div>
-        <div hidden={local} className="scanPage">
+        <div hidden={view !== "coverage"} className="coveragePage">
+          <Coverage scan={view === "coverage" ? scan : null} />
+        </div>
+        <div hidden={!network} className="scanPage">
           <section className="setup" aria-label="Configuración de escaneo">
             <form
               onSubmit={(e) => {
@@ -867,17 +948,19 @@ export function App({ api }: { api: Gateway }) {
       <footer className="status">
         <output>
           <Activity />
-          {local
-            ? busy
-              ? "Revisando"
-              : "Revisión local"
-            : snapshot
-              ? reading
-                ? "Consultando inventario"
-                : phases[snapshot.phase]
-              : "En espera"}
+          {view === "coverage"
+            ? "Cobertura · Solo lectura"
+            : local
+              ? busy
+                ? "Revisando"
+                : "Revisión local"
+              : snapshot
+                ? reading
+                  ? "Consultando inventario"
+                  : phases[snapshot.phase]
+                : "En espera"}
         </output>
-        {!local && (
+        {network && (
           <>
             <span>
               Examinadas{" "}
@@ -903,7 +986,7 @@ export function App({ api }: { api: Gateway }) {
             </span>
           </>
         )}
-        <span className="version">v0.2.1</span>
+        <span className="version">v0.3.0</span>
       </footer>
       {recheck && scan && (
         <Recheck

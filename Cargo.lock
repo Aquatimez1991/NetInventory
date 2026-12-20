@@ -2018,12 +2018,13 @@ dependencies = [
 
 [[package]]
 name = "netinventory"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "netinventory-engine",
  "pdf-writer",
  "rfd",
  "serde",
+ "serde_json",
  "tauri",
  "tauri-build",
  "time",
@@ -2033,7 +2034,7 @@ dependencies = [
 
 [[package]]
 name = "netinventory-engine"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "ipnet",
  "serde",

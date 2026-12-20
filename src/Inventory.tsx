@@ -86,8 +86,8 @@ export function TargetFields({
             </select>
           </label>
           <p>
-            Se comprobará la red en todas las IP. Solo se leerá el inventario del equipo elegido. Usa
-            «Consultar» en las demás filas para revisarlas después.
+            El descubrimiento cubre todas las IP. Se leerá el inventario del equipo elegido con tu
+            sesión de Windows. Para revisar varias fichas de una red mixta, abre «Cobertura».
           </p>
         </>
       ) : null}
@@ -113,7 +113,8 @@ export function TargetFields({
             </label>
             <p>
               Usa el nombre confirmado por TI. Debe pertenecer al dominio de esta estación y resolver
-              únicamente a la IP elegida. Requiere WinRM ya configurado y Kerberos con tu sesión Windows.
+              únicamente a la IP elegida. Requiere WinRM y Kerberos. Fuera del dominio, usa una ficha
+              local de «Este equipo» o un inventario autorizado de TI.
             </p>
           </>
         ))}

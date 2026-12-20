@@ -101,7 +101,7 @@ impl InventoryEvidence {
             services: vec![],
         }
     }
-    fn from_report(at: u64, report: &Report) -> Self {
+    pub fn from_report(at: u64, report: &Report) -> Self {
         let av = report.sources.iter().find(|s| s.antivirus);
         let mut registered = av
             .filter(|s| matches!(s.status, Status::Success | Status::Partial))

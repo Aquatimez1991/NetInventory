@@ -1,6 +1,6 @@
 [package]
 name = "netinventory"
-version = "0.2.1"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.94"
 publish = false
@@ -9,6 +9,7 @@ publish = false
 tauri-build = { version = "=2.7.6", features = [] }
 
 [dependencies]
+serde_json = "1.0.154"
 netinventory-engine = { path = "../crates/engine" }
 tauri = { version = "=2.12.7", features = [] }
 serde = { version = "1", features = ["derive"] }

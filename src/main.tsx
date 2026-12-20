@@ -4,6 +4,7 @@ import { App } from "./App";
 import type { Gateway } from "./model";
 
 const gateway: Gateway = {
+  saveCard: (at) => invoke("save_local_card", { at }),
   list: () =>
     isTauri()
       ? invoke("list_interfaces")
@@ -14,9 +15,9 @@ const gateway: Gateway = {
   snapshot: (id) => invoke("get_snapshot", { id }),
   exportReport: (id, format, edition) => invoke("export_report", { id, format, edition }),
   verify: (id, target) => invoke("verify_selected", { request: { id, ...target, approved: true } }),
-  inspect: (mode) =>
+  inspect: (mode, ip) =>
     isTauri()
-      ? invoke("check_workstation", { mode })
+      ? invoke("check_workstation", { mode, ip })
       : Promise.reject("La revisión requiere la aplicación de Windows."),
 };
 const root = document.getElementById("root");

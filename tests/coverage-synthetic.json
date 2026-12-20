@@ -1,0 +1,87 @@
+{
+  "format": "netinventory.coverage/1",
+  "records": [
+    {
+      "device": "LAB-01",
+      "ip": "10.0.0.1",
+      "at": 1797710400000,
+      "source": "TI · Laboratorio sintético",
+      "cortex": "installed",
+      "antivirus": "registered",
+      "products": [
+        "Antivirus Alfa"
+      ],
+      "evidence": "Producto y servicio corroborados en laboratorio.",
+      "complete": true
+    },
+    {
+      "device": "LAB-02",
+      "ip": "10.0.0.2",
+      "at": 1797710460000,
+      "source": "TI · Laboratorio sintético",
+      "cortex": "notDetected",
+      "antivirus": "registered",
+      "products": [
+        "Antivirus Beta",
+        "Antivirus Gamma"
+      ],
+      "evidence": "Revisión de instalación y servicio sin coincidencia de Cortex.",
+      "complete": true
+    },
+    {
+      "device": "LAB-03",
+      "ip": "10.0.0.3",
+      "at": 1797710520000,
+      "source": "TI · Laboratorio sintético",
+      "cortex": "notDetected",
+      "antivirus": "notDetected",
+      "products": [],
+      "evidence": "Verificación completa de productos y servicios sin coincidencias.",
+      "complete": true
+    },
+    {
+      "device": "LAB-04",
+      "ip": "10.0.0.4",
+      "at": 1797710580000,
+      "source": "TI · Laboratorio sintético",
+      "cortex": "unknown",
+      "antivirus": "empty",
+      "products": [],
+      "evidence": "Security Center sin registros. Revisión de instalación pendiente.",
+      "complete": false
+    },
+    {
+      "device": "LAB-05",
+      "ip": "10.0.0.5",
+      "at": 1797710640000,
+      "source": "TI · Laboratorio sintético",
+      "cortex": "indications",
+      "antivirus": "unknown",
+      "products": [],
+      "evidence": "Servicio candidato. Fuente de antivirus no compatible.",
+      "complete": false
+    },
+    {
+      "device": "LAB-06",
+      "ip": null,
+      "at": 1797710700000,
+      "source": "TI · Laboratorio sintético",
+      "cortex": "unknown",
+      "antivirus": "unknown",
+      "products": [],
+      "evidence": "Acceso denegado.",
+      "complete": false
+    },
+    {
+      "device": "LAB-07",
+      "ip": "10.0.0.7",
+      "at": 1797710760000,
+      "source": "TI · Laboratorio sintético",
+      "cortex": "installed",
+      "antivirus": "notDetected",
+      "products": [],
+      "evidence": "Cortex corroborado. Inventario antivirus independiente sin coincidencias.",
+      "complete": true
+    }
+  ]
+}

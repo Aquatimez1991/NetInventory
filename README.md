@@ -1,10 +1,25 @@
-# NetInventory · 0.2.1 preliminar
+# NetInventory · 0.3.0 preliminar
 
 Aplicación local de Windows x64 para descubrir direcciones IPv4 en una red privada autorizada y consultar el inventario de un equipo de Windows con la sesión del operador. Al abrir solo lista las interfaces. No guarda contraseñas ni inicia escaneos.
 
 ![Rango sintético en modo Completo con el detalle de hardware abierto](docs/images/inventario-sintetico.png)
 
 *Ejemplo de interfaz con datos sintéticos. Las lecturas remotas y las firmas de Cortex XDR siguen pendientes de contrastar en un laboratorio autorizado.*
+
+## Cobertura en redes mixtas
+
+**Cobertura → Escaneo** muestra las IP examinadas y el inventario disponible de cada fila, aun cuando el equipo no respondió a ICMP. Usa la flecha de cada fila para ver fuente y evidencia. La búsqueda acepta equipo, IP, fuente o producto. Un escaneo Rápido por sí solo deja las IP «Sin consultar». Se mantiene la consulta remota individual con sesión de Windows. Un grupo de trabajo no necesita dominio para la revisión local.
+
+**Cobertura → Importar fichas** permite revisar hasta 1024 observaciones en conjunto, sin establecer conexiones con los equipos. Se admiten ficheros de NetInventory y lotes de TI con el [formato de cobertura v1](docs/COBERTURA.md).
+
+1. Para preparar una ficha en una estación autorizada, abre **Este equipo**. Si necesitas cotejarla por dirección, selecciona su IP privada en **IP en la próxima ficha** antes de revisar. La opción inicial omite la dirección.
+2. Pulsa **Revisar este equipo** y después **Guardar ficha JSON…**. Usa una carpeta autorizada. Una ficha requiere el nombre del equipo y contiene datos internos en texto claro.
+3. En la estación del analista, elige los archivos juntos en **Cobertura → Importar fichas…**. Si ya hay un alcance de red, **Solo IP del alcance actual** filtra las direcciones coincidentes. El recuento corresponde a direcciones distintas. El filtro no atribuye automáticamente la ficha a la máquina actual.
+4. En **Importadas**, elige **Sin Cortex o sin antivirus · TI** o cada criterio por separado. Estos filtros requieren un dictamen de verificación completa declarado por la fuente. Las fichas generadas por esta versión conservan indicios y registros, sin certificar ausencias. **Sin registros de antivirus** separa las fuentes leídas y vacías de las lecturas fallidas. Un producto registrado no acredita protección activa.
+
+![Cobertura de un lote sintético acotado a las IP seleccionadas](docs/images/cobertura-sintetica.png)
+
+El lote se conserva en memoria hasta reemplazarlo, quitarlo o cerrar la aplicación. Las importaciones no alteran la tabla de red ni el PDF o Word. Consulta los [criterios de autenticación y firma](docs/COBERTURA.md#firma-de-la-aplicación).
 
 ## Cómo obtener más información
 

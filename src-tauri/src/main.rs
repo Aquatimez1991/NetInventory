@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod coverage;
 mod executive;
 
 use netinventory_engine::{
@@ -9,8 +10,33 @@ use netinventory_engine::{
     scope::Interface,
 };
 use serde::Serialize;
+use std::{fs::OpenOptions, io::Write, path::Path};
 use std::{net::Ipv4Addr, sync::Arc, time::Duration};
 use tauri::State;
+
+fn write_new(path: &Path, extension: &str, bytes: &[u8]) -> Result<(), &'static str> {
+    if !path
+        .extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|s| s.eq_ignore_ascii_case(extension))
+    {
+        return Err("La extensión no coincide con el formato elegido.");
+    }
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::AlreadyExists {
+                "El archivo ya existe. Elige un nombre nuevo."
+            } else {
+                "No se pudo crear el archivo en la ubicación elegida."
+            }
+        })?;
+    file.write_all(bytes)
+        .and_then(|_| file.sync_all())
+        .map_err(|_| "No se completó la escritura. Descarta el archivo incompleto.")
+}
 
 #[tauri::command]
 async fn list_interfaces() -> Result<Vec<Interface>, &'static str> {
@@ -65,18 +91,28 @@ struct DiagnosticReport {
 
 #[tauri::command]
 async fn check_workstation(
+    card: State<'_, coverage::LocalCard>,
     engine: State<'_, Engine>,
     mode: Mode,
+    ip: Option<Ipv4Addr>,
 ) -> Result<DiagnosticReport, &'static str> {
     if mode == Mode::Quick {
         return Err("Elige Seguridad o Completo.");
     }
     let slot = engine.diagnostic()?;
-    timed_read(move || {
+    card.clear()?;
+    if let Some(ip) = ip
+        && (!ip.is_private() || !interfaces()?.iter().any(|nic| nic.ip == ip))
+    {
+        return Err("La IP de la ficha debe corresponder a una interfaz privada de esta estación.");
+    }
+    let reading = timed_read(move || {
         let _slot = slot;
         Ok(inspect_local(mode))
     })
-    .await
+    .await?;
+    card.replace(&reading, ip)?;
+    Ok(reading)
 }
 
 #[tauri::command]
@@ -125,6 +161,7 @@ async fn timed_read(
 fn main() {
     tauri::Builder::default()
         .manage(Engine::default())
+        .manage(coverage::LocalCard::default())
         .invoke_handler(tauri::generate_handler![
             list_interfaces,
             preview_scope,
@@ -132,6 +169,7 @@ fn main() {
             get_snapshot,
             change_scan,
             executive::export_report,
+            coverage::save_local_card,
             verify_selected,
             check_workstation
         ])

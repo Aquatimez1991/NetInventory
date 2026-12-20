@@ -9,6 +9,10 @@
 *.db-*
 .env*
 *.pfx
+*.p12
+*.crt
+*.cer
+*.coverage.json
 *.pem
 *.key
 /.idea/

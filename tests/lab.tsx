@@ -60,7 +60,14 @@ function fixture(mode: InventoryMode, remote: boolean): Diagnostic {
         status: "success",
         detail: ["Windows 11 Pro · Ejemplo de laboratorio"],
       },
-      { group: "security", at, name: "Antivirus · Security Center", status: "unsupported", detail: [] },
+      {
+        group: "security",
+        at,
+        antivirus: true,
+        name: "Antivirus · Security Center",
+        status: remote ? "unsupported" : "success",
+        detail: remote ? [] : ["Antivirus de laboratorio"],
+      },
       {
         group: "security",
         at,
@@ -111,6 +118,9 @@ function fixture(mode: InventoryMode, remote: boolean): Diagnostic {
   return { at, report };
 }
 const api: Gateway = {
+  saveCard: async () => {
+    throw "Laboratorio · solicitud de ficha sin escritura.";
+  },
   list: async () => [nic],
   preview: async (_, spec, mode) => {
     const ips =

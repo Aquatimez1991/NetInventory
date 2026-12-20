@@ -1,0 +1,137 @@
+.coveragePage,
+.coverage {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 320px;
+}
+.coverageHeading,
+.cardExport,
+.coverageNote {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.coverageHeading {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 15px 14px 12px;
+}
+.coverageHeading p {
+  margin-top: 3px;
+}
+.coverage .tools {
+  width: min(510px, 62%);
+}
+.coverage .tools select {
+  width: 51%;
+  padding-inline: 8px;
+}
+.coverageNote,
+.cardExport {
+  background: var(--soft);
+  color: var(--text);
+  padding: 8px 14px;
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--border);
+}
+.cardExport {
+  margin: 10px 0;
+  flex-wrap: wrap;
+}
+.cardIp,
+.scopeMatch {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--text);
+  padding: 8px 0;
+}
+.cardIp select {
+  width: min(100%, 280px);
+}
+.scopeMatch {
+  padding: 6px 14px;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  flex-wrap: nowrap;
+}
+.scopeMatch input {
+  width: 16px;
+  min-height: 16px;
+  flex: none;
+}
+.coverageNote svg {
+  color: var(--blue);
+}
+.coverageNote button {
+  margin-left: auto;
+}
+.coverageScroll {
+  background: var(--card);
+  flex: 1;
+  overflow: auto;
+}
+.coverageScroll th:first-child {
+  padding-left: 20px;
+}
+.coverageScroll .expand span {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 20ch;
+  text-overflow: ellipsis;
+}
+.coverageScroll .coverageProducts,
+.coverageScroll .coverageDetail td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 6px 10px;
+}
+.coverageScroll .coverageProducts {
+  min-width: 185px;
+  max-width: 36ch;
+}
+.coverageScroll .coverageDetail td {
+  background: var(--soft);
+  padding: 9px 22px;
+}
+.coverageScroll .coverageDetail p {
+  color: var(--text);
+}
+@media (max-width: 930px) {
+  .shell .top {
+    gap: 6px;
+  }
+  .shell .utilities span {
+    display: none;
+  }
+  .shell nav button {
+    padding-inline: 6px;
+  }
+  .coverageScroll table {
+    font-size: 12px;
+  }
+  .coverageScroll .coverageProducts {
+    min-width: 140px;
+  }
+}
+@media (max-width: 780px) {
+  .coverage .tools {
+    width: 100%;
+    order: -1;
+    flex-wrap: wrap;
+  }
+  .coverage .tools select,
+  .coverage .tools .control {
+    flex: 1 1 220px;
+  }
+  .coverage .sheets {
+    flex-wrap: wrap;
+  }
+  .coveragePage,
+  .coverage {
+    min-height: 470px;
+  }
+}

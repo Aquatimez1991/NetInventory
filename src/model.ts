@@ -75,18 +75,26 @@ export type Diagnostic = {
     rule: string;
     installation: "inconclusive";
     inventory: Status;
-    sources: { group: Section; at: number; name: string; status: Status; detail: string[] }[];
+    sources: {
+      group: Section;
+      at: number;
+      name: string;
+      status: Status;
+      detail: string[];
+      antivirus?: boolean;
+    }[];
   };
 };
 export type Edition = "executive" | "technical";
 export interface Gateway {
+  saveCard: (at: number) => Promise<boolean>;
   exportReport: (id: number, format: "pdf" | "docx", edition: Edition) => Promise<boolean>;
   list: () => Promise<Network[]>;
   preview: (nic: Network, spec: string, mode: Mode) => Promise<Preview>;
   start: (id: number, approved: boolean) => Promise<Snapshot>;
   update: (id: number, action: Action) => Promise<Snapshot>;
   snapshot: (id: number) => Promise<Snapshot>;
-  inspect: (mode: InventoryMode) => Promise<Diagnostic>;
+  inspect: (mode: InventoryMode, ip: string | null) => Promise<Diagnostic>;
   verify: (id: number, target: Target) => Promise<Diagnostic>;
 }
 export const labels = {
@@ -149,7 +157,7 @@ export function matches(row: Row, filter: Filter) {
     case "indications":
       return hasEvidence(row);
     case "unchecked":
-      return !row.diagnostic && !row.pending;
+      return !row.diagnostic && !row.pending && !row.issue;
     default:
       return row.result.state === filter;
   }

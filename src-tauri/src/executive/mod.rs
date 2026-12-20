@@ -7,7 +7,7 @@ use netinventory_engine::{
     job::{Engine, InventoryEvidence, Phase, ReportData, ReportedHost},
 };
 use serde::Deserialize;
-use std::{fs::OpenOptions, io::Write, path::Path};
+use std::path::Path;
 use time::OffsetDateTime;
 
 const TITLE: &str = "Informe ejecutivo de red";
@@ -393,27 +393,7 @@ impl Format {
 }
 
 fn save_new(path: &Path, format: Format, bytes: &[u8]) -> Result<(), &'static str> {
-    if !path
-        .extension()
-        .and_then(|s| s.to_str())
-        .is_some_and(|s| s.eq_ignore_ascii_case(format.extension()))
-    {
-        return Err("La extensión no coincide con el formato elegido.");
-    }
-    let mut file = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|e| {
-            if e.kind() == std::io::ErrorKind::AlreadyExists {
-                "El archivo ya existe. Elige un nombre nuevo."
-            } else {
-                "No se pudo crear el archivo en la ubicación elegida."
-            }
-        })?;
-    file.write_all(bytes)
-        .and_then(|_| file.sync_all())
-        .map_err(|_| "No se completó la escritura. Descarta el archivo incompleto.")
+    crate::write_new(path, format.extension(), bytes)
 }
 
 #[tauri::command]
