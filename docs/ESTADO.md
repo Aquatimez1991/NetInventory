@@ -1,5 +1,13 @@
 # Estado del desarrollo · 20/12/2026
 
+## 0.3.0 · Copia con firma de desarrollo
+
+Prueba posterior al corte ad6056f, documentada en ADR-017. La compilación original en `output/NetInventory-0.3.0-windows-x64/` conserva sus archivos y huellas iniciales. La copia de pruebas se encuentra en `output/NetInventory-0.3.0-windows-x64-pruebas/`, junto al certificado público, los avisos de terceros, `VERIFICACION.txt` y `SHA256SUMS.txt`. Ningún archivo de distribución ni material de clave se incorpora al repositorio.
+
+- Se usó un certificado de pruebas autofirmado para firmar una copia del ejecutable con SignTool. Se empaquetó mediante `tauri bundle` en una carpeta aislada, preservando la firma previa, y se firmó el instalador NSIS terminado. Sin cambios al código ni recompilación.
+- Se comprobaron las firmas CMS con el firmante de prueba y se cotejaron los resúmenes de imagen PE SHA-256 con los valores firmados. Se verificó que el binario de aplicación corresponde al original antes de firmar. `7z t` pasó y el ejecutable extraído es idéntico al firmado. Los resúmenes SHA-256 de archivo completo están en el directorio de entrega.
+- `Get-AuthenticodeSignature` reconoce ambas firmas Authenticode e informa `UnknownError` por raíz sin confianza. La prueba no incluye sello de tiempo. Se verificó que el certificado no figura en los almacenes de raíces o editores de confianza del usuario ni del equipo. No se instaló el programa ni se realizaron pruebas de red o de aceptación por Cortex. La firma institucional sigue pendiente.
+
 ## 0.3.0 · Cobertura en redes mixtas
 
 Incremento de RF08 y RF09 de F2 y F3 sobre c9105e3, con revisión de RF05. [Guía de cobertura y firma](COBERTURA.md), [decisiones ADR-015 y ADR-016](DECISIONES.md#adr-015--inventario-en-redes-mixtas-y-revisión-de-la-cobertura--20122026) y [captura sintética](images/cobertura-sintetica.png).
