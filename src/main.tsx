@@ -1,0 +1,21 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+import { createRoot } from "react-dom/client";
+import { App } from "./App";
+import type { Gateway } from "./model";
+
+const gateway: Gateway = {
+  list: () =>
+    isTauri()
+      ? invoke("list_interfaces")
+      : Promise.reject("Abre NetInventory en Windows para acceder a las interfaces locales."),
+  preview: ({ index, ip }, spec) => invoke("preview_scope", { index, ip, spec }),
+  start: (id, approved) => invoke("start_scan", { id, approved }),
+  update: (id, action) => invoke("change_scan", { id, action }),
+  snapshot: (id) => invoke("get_snapshot", { id }),
+  inspect: () =>
+    isTauri()
+      ? invoke("check_workstation")
+      : Promise.reject("La revisión requiere la aplicación de Windows."),
+};
+const root = document.getElementById("root");
+if (root) createRoot(root).render(<App api={gateway} />);

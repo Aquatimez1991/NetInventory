@@ -47,3 +47,22 @@ El [artículo del fabricante](https://knowledgebase.paloaltonetworks.com/KCSArti
 | Manipulación de dependencias y reglas | Lockfiles, catálogo compilado y revisión previa a distribución. Sin firma de código institucional ni auditoría completa de transitivas. |
 
 Los responsables de TI y laboratorio deben aprobar cualquier ampliación de red, política de identidad y cobertura de firmas antes del piloto.
+
+## ADR-009 · Tabla de escritorio · adoptada en el corte de F1
+
+Siguiendo la preferencia por [Advanced IP Scanner](https://www.advanced-ip-scanner.com/help/), la acción de escaneo y el rango comparten barra. Subred requiere una interfaz privada elegida y solo rellena el campo. Tabla de 28 px por fila, cabeceras fijas, filtros, orden, favoritos por trabajo, copia explícita e indicios desplegables en línea para no restar ancho. Sin menús de control remoto. La tabla conserva desplazamiento horizontal cuando el ancho lo exige. Las columnas sin fuente de datos se omiten, salvo Cortex marcado «Sin verificar». El perfil de presentación aplicado conserva React y separa el gateway IPC del estado y las vistas.
+
+Para 1024 observaciones se optó por páginas de hasta 100 filas y reemplazo de snapshots por trabajo y secuencia, sin un segundo almacén de estado ni dependencia de virtualización. La UI solicita la siguiente instantánea 300 ms después de recibir la anterior en condiciones normales. Se descartan respuestas antiguas. Ventaja frente a eventos individuales, la instantánea recupera filas aunque se omita una actualización. Coste de serialización lineal que se debe medir antes de aumentar el alcance. La paginación no cubre virtualización continua, ajuste de ancho ni selección múltiple. El estado de la sesión no se recupera al reiniciar el proceso.
+
+### Componentes incorporados
+
+| Componente | Uso y licencia declarada |
+|---|---|
+| Tauri 2.12.7, tauri-build 2.7.6, API JS 2.12.5 y CLI 2.12.6 | Escritorio, IPC y empaquetado. MIT OR Apache-2.0. |
+| windows-sys 0.61.2, ipnet 2.12.3, serde 1.0.230 | IP Helper, CIDR y DTO. MIT OR Apache-2.0. |
+| winreg 0.56.0, Tokio 1.54.1 | Acceso local HKLM, canal y vencimiento. MIT. |
+| React y React DOM 18.3.1, Vite 8.3.8 | Vistas y build. MIT. Tipos de React y React DOM bajo MIT. |
+| lucide-react 0.487.0 | Iconos SVG locales. ISC con avisos de Feather. |
+| TypeScript 5.9.3, Biome 2.3.11 | Tipos y análisis local. Apache-2.0 y MIT OR Apache-2.0 respectivamente. Pruebas frontend con node:test. |
+
+Los manifiestos y lockfiles fijan versiones directas y transitivas resueltas. [Avisos](../THIRD_PARTY.txt) incluye los textos seleccionados para ejecución directa. Se revisó la declaración de licencia de las dependencias directas. La revisión de toda la cadena, firma y aceptación institucional siguen pendientes. No se ha otorgado una licencia al código propio sin decisión del titular.

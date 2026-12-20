@@ -200,9 +200,15 @@ pub fn inspect_local() -> Report {
             clean(&row.architecture)
         )])
     });
-    let services=wmi.as_ref().map_err(|e|*e).and_then(|c|{
-        let rows:Vec<Service>=c.raw_query("SELECT DisplayName, State FROM Win32_Service WHERE DisplayName LIKE '%Cortex XDR%' OR DisplayName LIKE 'Traps%'").map_err(|e|classify_wmi(&e))?;
-        Ok(rows.into_iter().filter(|s|candidate(&s.display_name)).map(|s|format!("{} · {}",clean(&s.display_name),clean(&s.state))).collect())
+    const SERVICES: &str = "SELECT DisplayName, State FROM Win32_Service \
+        WHERE DisplayName LIKE '%Cortex XDR%' OR DisplayName LIKE 'Traps%'";
+    let services = wmi.as_ref().map_err(|e| *e).and_then(|c| {
+        let rows: Vec<Service> = c.raw_query(SERVICES).map_err(|e| classify_wmi(&e))?;
+        Ok(rows
+            .into_iter()
+            .filter(|s| candidate(&s.display_name))
+            .map(|s| format!("{} · {}", clean(&s.display_name), clean(&s.state)))
+            .collect())
     });
     let av = connect(r"ROOT\SecurityCenter2")
         .and_then(|c| c.raw_query::<Antivirus>("SELECT displayName FROM AntiVirusProduct"))
