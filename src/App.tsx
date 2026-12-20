@@ -13,11 +13,9 @@ import {
   Play,
   Square,
   X,
-  Info,
   TriangleAlert,
   Timer,
   Activity,
-  Check,
 } from "lucide-react";
 import { type ReactNode, useState, useEffect, useRef, useCallback } from "react";
 import {
@@ -26,9 +24,11 @@ import {
   duration,
   failure,
   phases,
-  sourceLabels,
+  applyRead,
+  type Mode,
+  type InventoryMode,
+  type Target,
   subnet,
-  timestamp,
   type Gateway,
   type Network as Adapter,
   type Preview,
@@ -37,6 +37,7 @@ import {
   type Diagnostic,
 } from "./model";
 import { Results } from "./Results";
+import { ModePicker, InventoryDetail, modeHelp, TargetFields } from "./Inventory";
 import "./style.css";
 
 export function Modal({
@@ -104,10 +105,12 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
         {scan.preview.targets.length} IP examinadas.
       </p>
       <p>
-        El documento resume todo el escaneo, incluidos los errores y las direcciones sin examinar. Los
-        filtros y favoritos no cambian los totales.
+        El documento resume la respuesta ICMP de todo el rango, incluidos los errores y las direcciones
+        sin examinar. Los filtros y favoritos no cambian los totales.
       </p>
-      <p>Omite direcciones IP, MAC y nombres. No evalúa la instalación de Cortex XDR.</p>
+      <p>
+        Omite direcciones IP, MAC, nombres y datos de inventario. No evalúa la instalación de Cortex XDR.
+      </p>
       <label className="format">
         Formato del informe
         <select
@@ -164,13 +167,16 @@ function Help({ close }: { close: () => void }) {
       </p>
       <h3>3. Interpreta la evidencia</h3>
       <p>
-        El escaneo rápido solo comprueba respuesta ICMP. «Sin respuesta» también puede significar que se
-        filtra ICMP. La MAC depende de la caché de vecinos.
+        Rápido comprueba ICMP y consulta las cachés locales de vecinos y DNS. «Sin respuesta» también
+        puede significar que se filtra ICMP. La MAC depende de la caché de vecinos.
       </p>
       <p>
-        «Este equipo» revisa únicamente la estación actual. Las firmas de Cortex XDR están pendientes de
-        validación. Haz clic en la flecha de una fila para ver las fuentes. La estrella marca favoritos
-        dentro del escaneo actual. Al iniciar otro escaneo se sustituyen resultados y favoritos.
+        Seguridad y Completo añaden la lectura de un equipo autorizado. Al escanear un rango, selecciona
+        la primera IP que deseas consultar. Usa «Consultar» en cada fila para revisar otros equipos sin
+        repetir ICMP. El equipo remoto requiere nombre de dominio y WinRM con Kerberos. «Este equipo» lee
+        la estación actual, incluso sin red. Las firmas de Cortex XDR están pendientes de validación. Haz
+        clic en la flecha de una fila para ver las fuentes. La estrella marca favoritos dentro del
+        escaneo actual. Al iniciar otro escaneo se sustituyen resultados y favoritos.
       </p>
     </Modal>
   );
@@ -183,39 +189,138 @@ function Review({
   busy,
 }: {
   preview: Preview;
-  confirm: () => void;
+  confirm: (target: Target | null) => void;
   close: () => void;
   busy: boolean;
 }) {
   const [checked, setChecked] = useState(false);
+  const [ip, setIp] = useState(preview.targets.length === 1 ? preview.targets[0] : "");
+  const [host, setHost] = useState("");
+  const mode = preview.mode;
+  const valid = mode === "quick" || !!(ip && (ip === preview.interface.ip || host.trim()));
   return (
     <Modal title="Confirmar alcance" close={close}>
       <h3>
         {preview.interface.name} · {preview.interface.ip}/{preview.interface.prefix}
       </h3>
+      <p>El escaneo nuevo reemplaza la tabla actual, las lecturas y los favoritos.</p>
       <details>
-        <summary>{preview.targets.length} direcciones únicas · Ver lista exacta</summary>
+        <summary>
+          {preview.targets.length}{" "}
+          {preview.targets.length === 1 ? "dirección única" : "direcciones únicas"} · Ver lista exacta
+        </summary>
         <pre>{preview.targets.join("\n")}</pre>
       </details>
       <p>
-        Solo ICMP y lectura de vecinos. Máximo de 8 consultas simultáneas, 25 inicios por segundo y 1
-        segundo de espera por dirección. Sin autenticación remota.
+        ICMP, vecinos y nombres en caché. Hasta 8 consultas de red simultáneas, 25 inicios por segundo y
+        1 s de espera por IP.
       </p>
+      {mode !== "quick" && (
+        <TargetFields
+          mode={mode}
+          ips={preview.targets}
+          ip={ip}
+          nic={preview.interface.ip}
+          host={host}
+          select={(value) => {
+            setChecked(false);
+            setHost("");
+            setIp(value);
+          }}
+          update={(value) => {
+            setChecked(false);
+            setHost(value);
+          }}
+        />
+      )}
       <label className="approval">
         <input
           type="checkbox"
           checked={checked}
-          disabled={busy}
+          disabled={busy || !valid}
           onChange={(e) => setChecked(e.target.checked)}
         />
-        Tengo autorización para consultar todas estas direcciones.
+        Tengo autorización para consultar estas direcciones
+        {mode === "quick" ? "" : " y el inventario del equipo seleccionado"}.
       </label>
       <footer>
         <button type="button" disabled={busy} onClick={close}>
           Volver
         </button>
-        <button type="button" className="primary" disabled={!checked || busy} onClick={confirm}>
+        <button
+          type="button"
+          className="primary"
+          disabled={!valid || !checked || busy}
+          onClick={() => confirm(mode === "quick" ? null : { ip, host: host.trim(), mode })}
+        >
           <Radar /> {busy ? "Iniciando…" : "Iniciar escaneo"}
+        </button>
+      </footer>
+    </Modal>
+  );
+}
+
+function Recheck({
+  ip,
+  nic,
+  initial,
+  close,
+  confirm,
+}: {
+  ip: string;
+  nic: string;
+  initial: InventoryMode;
+  close: () => void;
+  confirm: (target: Target) => void;
+}) {
+  const [mode, setMode] = useState(initial);
+  const [host, setHost] = useState("");
+  const [approved, setApproved] = useState(false);
+  const ready = ip === nic || !!host.trim();
+  return (
+    <Modal title={`Consultar ${ip}`} close={close}>
+      <ModePicker
+        local
+        value={mode}
+        disabled={false}
+        change={(m) => {
+          if (m !== "quick") setMode(m);
+          setApproved(false);
+        }}
+      />
+      <TargetFields
+        mode={mode}
+        ips={[ip]}
+        ip={ip}
+        nic={nic}
+        host={host}
+        select={() => {}}
+        update={(value) => {
+          setHost(value);
+          setApproved(false);
+        }}
+      />
+      <label className="approval">
+        <input
+          type="checkbox"
+          disabled={!ready}
+          checked={approved}
+          onChange={(e) => setApproved(e.target.checked)}
+        />
+        Tengo autorización para leer el inventario de este equipo. La consulta reemplaza su lectura
+        anterior.
+      </label>
+      <footer>
+        <button type="button" onClick={close}>
+          Volver
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!ready || !approved}
+          onClick={() => confirm({ ip, host: host.trim(), mode })}
+        >
+          Consultar equipo
         </button>
       </footer>
     </Modal>
@@ -229,67 +334,48 @@ function Workstation({
 }: {
   busy: boolean;
   report: Diagnostic | null;
-  inspect: () => void;
+  inspect: (mode: InventoryMode) => void;
 }) {
+  const [mode, setMode] = useState<InventoryMode>("security");
   return (
-    <section className="card workstation">
+    <section className="workstation">
       <div className="toolbar">
         <div>
           <h1>Revisión de este equipo</h1>
           <p>Usa tu sesión de Windows para leer WMI y el registro local. No consulta otros equipos.</p>
         </div>
-        <button type="button" disabled={busy} className="primary" onClick={inspect}>
-          <Monitor /> {busy ? "Revisando…" : "Revisar este equipo"}
+        <ModePicker
+          value={mode}
+          local
+          disabled={busy}
+          change={(m) => {
+            if (m !== "quick") setMode(m);
+          }}
+        />
+        <button type="button" className="primary" disabled={busy} onClick={() => inspect(mode)}>
+          <Monitor />
+          {busy ? "Revisando…" : "Revisar este equipo"}
         </button>
       </div>
-      <div className="notice">
-        <Info />
-        <div>
-          <strong>Cortex XDR · {report ? "No concluyente" : "Sin verificar"}</strong>
-          <p>
-            Los nombres de productos y servicios son indicios. Esta versión aún no cuenta con firmas
-            validadas para confirmar instalación o ausencia.
-          </p>
-        </div>
-      </div>
-      <h2>Fuentes de evidencia</h2>
-      {report && (
-        <p>
-          {timestamp(report.at)} · {sourceLabels[report.report.inventory]} · Regla {report.report.rule}
-        </p>
-      )}
+      <p className="localHelp">{modeHelp[mode]}</p>
       <div aria-live="polite">
         {report ? (
-          report.report.sources.map((source) => (
-            <div className="source" key={source.name}>
-              <strong>{source.name}</strong>
-              <span className={source.status === "success" ? "positive" : "caution"}>
-                {source.status === "success" ? <Check /> : <TriangleAlert />}
-                {sourceLabels[source.status]}
-              </span>
-              <div>
-                {source.detail.length
-                  ? Array.from(new Set(source.detail)).map((line) => <p key={line}>{line}</p>)
-                  : source.status === "success"
-                    ? "Sin coincidencias en esta fuente"
-                    : "Sin datos suficientes"}
-              </div>
-            </div>
-          ))
-        ) : (
-          <p>
-            {busy
-              ? "Leyendo las fuentes de Windows. El límite es de 45 segundos."
-              : "Al iniciar la revisión verás el sistema operativo, ambas vistas de HKLM, servicios candidatos y productos de Security Center."}
-          </p>
-        )}
+          <InventoryDetail diagnostic={report} />
+        ) : busy ? (
+          <p>Leyendo fuentes de Windows. Límite de 45 segundos.</p>
+        ) : null}
       </div>
     </section>
   );
 }
-
 export function App({ api }: { api: Gateway }) {
   const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const [mode, setMode] = useState<Mode>("quick");
+  const [recheck, setRecheck] = useState("");
+  const [reading, setReading] = useState("");
+  const [lastRead, setLastRead] = useState<{ ip: string; token: number } | null>(null);
+  const rescanSpec = useRef<string | null>(null);
+  const planned = useRef<{ id: number; target: Target } | null>(null);
   const [local, setLocal] = useState(false);
   const [help, setHelp] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -307,6 +393,35 @@ export function App({ api }: { api: Gateway }) {
   const running = active(snapshot);
   const disabled = running || busy;
   const id = running ? snapshot?.id : undefined;
+
+  const verify = useCallback(
+    async (job: number, target: Target) => {
+      const { ip } = target;
+      setReading(ip);
+      setBusy(true);
+      setError("");
+      setScan((old) => applyRead(old, job, ip, { pending: true }));
+      try {
+        const diagnostic = await api.verify(job, target);
+        setScan((old) => applyRead(old, job, ip, { diagnostic }));
+      } catch (e) {
+        const issue = failure(e);
+        setScan((old) => applyRead(old, job, ip, { issue }));
+        setError(issue);
+      } finally {
+        setLastRead({ ip, token: Date.now() });
+        setReading("");
+        setBusy(false);
+      }
+    },
+    [api],
+  );
+  useEffect(() => {
+    const task = planned.current;
+    if (!task || task.id !== snapshot?.id || active(snapshot)) return;
+    planned.current = null;
+    if (snapshot.phase === "finished") void verify(task.id, task.target);
+  }, [snapshot, verify]);
 
   const refresh = useCallback(() => {
     const current = ++revision.current;
@@ -385,13 +500,24 @@ export function App({ api }: { api: Gateway }) {
       setError("Introduce una IPv4, un CIDR o un intervalo.");
       return;
     }
-    void perform(async () => setPreview(await api.preview(nic, spec.trim())));
+    rescanSpec.current = null;
+    void perform(async () => setPreview(await api.preview(nic, spec.trim(), mode)));
   }
-  function start() {
+  function start(target: Target | null) {
     if (!preview) return;
     void perform(async () => {
       try {
         const next = await api.start(preview.id, true);
+        if (rescanSpec.current) {
+          setSpec(rescanSpec.current);
+          const idx = interfaces.findIndex(
+            (n) => n.index === preview.interface.index && n.ip === preview.interface.ip,
+          );
+          setSelected(idx >= 0 ? String(idx) : "");
+          rescanSpec.current = null;
+        }
+        setLastRead(null);
+        planned.current = target ? { id: preview.id, target } : null;
         setScan({ preview, snapshot: next });
       } finally {
         setPreview(null);
@@ -445,7 +571,7 @@ export function App({ api }: { api: Gateway }) {
             }}
           >
             <Radar />
-            Escaneo rápido
+            Escaneo de red
           </button>
           <button
             type="button"
@@ -467,7 +593,7 @@ export function App({ api }: { api: Gateway }) {
               className="export"
               title={
                 scan && !running
-                  ? "Exportar el escaneo completo en PDF o Word"
+                  ? "Exportar el resumen ICMP en PDF o Word"
                   : "Disponible tras finalizar o cancelar el escaneo"
               }
               disabled={!scan || disabled}
@@ -520,10 +646,10 @@ export function App({ api }: { api: Gateway }) {
           <Workstation
             report={report}
             busy={busy}
-            inspect={() =>
+            inspect={(localMode) =>
               void perform(async () => {
                 setReport(null);
-                setReport(await api.inspect());
+                setReport(await api.inspect(localMode));
               })
             }
           />
@@ -550,7 +676,7 @@ export function App({ api }: { api: Gateway }) {
                   id="scope"
                   placeholder="IP, CIDR o intervalo de direcciones"
                   autoComplete="off"
-                  maxLength={8192}
+                  maxLength={16384}
                   spellCheck={false}
                   disabled={disabled}
                   value={spec}
@@ -623,6 +749,13 @@ export function App({ api }: { api: Gateway }) {
                 </button>
               </div>
             </form>
+            <div className="modeBar">
+              <span>Modo</span>
+              <ModePicker value={mode} change={setMode} disabled={disabled} />
+              <span className="modeNote">
+                {reading ? `Consultando ${reading} · sesión de Windows · hasta 45 s` : modeHelp[mode]}
+              </span>
+            </div>
             {running && snapshot && (
               <div className="progress">
                 <strong>{phases[snapshot.phase]}</strong>
@@ -658,7 +791,20 @@ export function App({ api }: { api: Gateway }) {
               </div>
             )}
           </section>
-          <Results key={scan?.preview.id ?? 0} scan={scan} />
+          <Results
+            key={scan?.preview.id ?? 0}
+            scan={scan}
+            disabled={disabled}
+            verify={setRecheck}
+            lastRead={lastRead}
+            reviewSelected={(ips) => {
+              if (!scan || !ips.length) return;
+              rescanSpec.current = ips.join(",");
+              void perform(async () =>
+                setPreview(await api.preview(scan.preview.interface, ips.join(","), mode)),
+              );
+            }}
+          />
         </div>
       </main>
       <footer className="status">
@@ -669,7 +815,9 @@ export function App({ api }: { api: Gateway }) {
               ? "Revisando"
               : "Revisión local"
             : snapshot
-              ? phases[snapshot.phase]
+              ? reading
+                ? "Consultando inventario"
+                : phases[snapshot.phase]
               : "En espera"}
         </output>
         {!local && (
@@ -698,8 +846,20 @@ export function App({ api }: { api: Gateway }) {
             </span>
           </>
         )}
-        <span className="version">v0.1.1</span>
+        <span className="version">v0.2.0</span>
       </footer>
+      {recheck && scan && (
+        <Recheck
+          ip={recheck}
+          nic={scan.preview.interface.ip}
+          initial={mode === "quick" ? "security" : mode}
+          close={() => setRecheck("")}
+          confirm={(target) => {
+            setRecheck("");
+            void verify(scan.preview.id, target);
+          }}
+        />
+      )}
       {exporting && scan && <ExportDialog api={api} scan={scan} close={() => setExporting(false)} />}
       {help && <Help close={() => setHelp(false)} />}
       {preview && (

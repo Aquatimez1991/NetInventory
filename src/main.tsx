@@ -8,14 +8,15 @@ const gateway: Gateway = {
     isTauri()
       ? invoke("list_interfaces")
       : Promise.reject("Abre NetInventory en Windows para acceder a las interfaces locales."),
-  preview: ({ index, ip }, spec) => invoke("preview_scope", { index, ip, spec }),
+  preview: ({ index, ip }, spec, mode) => invoke("preview_scope", { index, ip, spec, mode }),
   start: (id, approved) => invoke("start_scan", { id, approved }),
   update: (id, action) => invoke("change_scan", { id, action }),
   snapshot: (id) => invoke("get_snapshot", { id }),
   exportReport: (id, format) => invoke("export_report", { id, format }),
-  inspect: () =>
+  verify: (id, target) => invoke("verify_selected", { request: { id, ...target, approved: true } }),
+  inspect: (mode) =>
     isTauri()
-      ? invoke("check_workstation")
+      ? invoke("check_workstation", { mode })
       : Promise.reject("La revisión requiere la aplicación de Windows."),
 };
 const root = document.getElementById("root");

@@ -2,4 +2,6 @@
 pub mod discovery;
 pub mod inventory;
 pub mod job;
+mod names;
 pub mod scope;
+pub use names::domain;

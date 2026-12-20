@@ -60,7 +60,7 @@ fn bounds(term: &str) -> Result<(u32, u32), &'static str> {
 /// Never expand an unbounded input, even if it contains only duplicates.
 pub fn plan(spec: &str, interface: &Interface) -> Result<Vec<Ipv4Addr>, &'static str> {
     let network = interface.network()?;
-    if spec.len() > 8192 || spec.trim().is_empty() {
+    if spec.len() > LIMIT * 16 || spec.trim().is_empty() {
         return Err(INVALID);
     }
     let mut unique = BTreeSet::new();
@@ -113,6 +113,17 @@ mod tests {
         assert_eq!(plan("10.2.0.8/32", &nic(32)).unwrap().len(), 1);
         assert_eq!(plan("10.2.0.1-10.2.4.0", &nic(16)).unwrap().len(), LIMIT);
         assert_eq!(plan("10.2.0.1-10.2.4.0,10.2.4.1", &nic(16)), Err(TOO_LARGE));
+    }
+    #[test]
+    fn selection_round_trips_at_limit() {
+        let targets = plan("10.2.100.1-10.2.104.0", &nic(16)).unwrap();
+        let selected = targets
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(",");
+        assert_eq!(plan(&selected, &nic(16)).unwrap(), targets);
+        assert!(plan(&" ".repeat(LIMIT * 16 + 1), &nic(16)).is_err());
     }
     #[test]
     fn invalid_before_work() {

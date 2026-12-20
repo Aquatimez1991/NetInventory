@@ -2018,7 +2018,7 @@ dependencies = [
 
 [[package]]
 name = "netinventory"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "netinventory-engine",
  "pdf-writer",
@@ -2033,10 +2033,11 @@ dependencies = [
 
 [[package]]
 name = "netinventory-engine"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "ipnet",
  "serde",
+ "serde_json",
  "windows-sys 0.61.2",
  "winreg",
  "wmi",

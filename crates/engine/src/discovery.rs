@@ -71,7 +71,7 @@ fn socket(ip: Ipv4Addr) -> SOCKADDR_INET {
     SOCKADDR_INET { Ipv4: v4 }
 }
 
-fn direct(interface: &Interface, ip: Ipv4Addr) -> bool {
+pub(crate) fn direct(interface: &Interface, ip: Ipv4Addr) -> bool {
     let mut route = MIB_IPFORWARD_ROW2::default();
     let mut source = SOCKADDR_INET::default();
     // SAFETY: initialized IPv4 inputs and writable output buffers live across the call.

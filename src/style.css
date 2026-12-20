@@ -864,3 +864,264 @@ dialog output {
     gap: 0 2px;
   }
 }
+.modeBar,
+.modePicker,
+.summaryLine,
+.sectionList,
+.selection {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.modeBar,
+.localHelp,
+.summaryLine,
+.selection {
+  margin-top: 8px;
+  color: var(--text);
+  font-size: 12.5px;
+}
+.modeBar > span:first-child {
+  font-weight: 600;
+}
+.modePicker {
+  gap: 0;
+  flex-wrap: nowrap;
+}
+.modePicker button {
+  min-height: 28px;
+  border-radius: 0;
+  font-weight: 500;
+  padding: 0 12px;
+}
+.modePicker button:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.modePicker button:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.modePicker button + button {
+  margin-left: -1px;
+}
+.modePicker button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--blue);
+  border-color: var(--blue);
+  font-weight: 600;
+  z-index: 1;
+}
+.target,
+.localHelp {
+  padding: 10px 12px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  margin-top: 12px;
+}
+.target .format {
+  margin-top: 6px;
+}
+.target p {
+  font-size: 12.5px;
+  line-height: 1.42;
+}
+.selection {
+  background: var(--tint);
+  padding: 4px 12px;
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+}
+.selection button {
+  min-height: 26px;
+}
+.summaryLine {
+  gap: 6px 20px;
+  margin: 0 0 5px;
+}
+.summaryLine strong {
+  color: var(--ink);
+}
+.sectionList {
+  gap: 0;
+  border-bottom: 1px solid var(--border);
+  margin: 4px 0 8px;
+}
+.sectionList button {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-weight: 500;
+  min-height: 32px;
+  border-radius: 0;
+  padding: 0 12px;
+}
+.sectionList [aria-pressed="true"] {
+  color: var(--blue);
+  box-shadow: inset 0 -2px var(--blue);
+  font-weight: 600;
+}
+.inventory {
+  padding: 10px 0;
+}
+.inventory .notice {
+  margin: 8px 0;
+  padding: 8px 12px;
+}
+.inventory input[type="search"] {
+  max-width: 330px;
+}
+.inventory .source {
+  grid-template-columns: minmax(140px, 1fr) minmax(145px, 1fr) 3fr;
+  padding: 7px 4px;
+  align-items: start;
+}
+.sourceData {
+  max-height: 210px;
+  overflow: auto;
+  user-select: text;
+}
+.sourceData p {
+  color: var(--text);
+  border-bottom: 1px solid var(--line);
+  padding: 2px 0;
+}
+.sourceData p:last-child {
+  border: 0;
+}
+.rowDetail {
+  width: min(calc(100vw - 52px), 1450px);
+  position: sticky;
+  left: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.rowMessage {
+  padding: 4px 10px 10px;
+}
+.gridScroll table {
+  font-size: 12.5px;
+}
+.gridScroll :is(td, th) {
+  padding-inline: 7px;
+}
+.gridScroll .checkCell {
+  text-align: center;
+  padding: 0 6px;
+  width: 28px;
+}
+.checkCell input {
+  width: 14px;
+  min-height: 14px;
+  vertical-align: middle;
+  accent-color: var(--blue);
+  margin: 0;
+}
+.clip {
+  max-width: 160px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.gridScroll .link {
+  font-size: 12.5px;
+}
+.gridScroll tr[id] {
+  scroll-margin-top: 34px;
+}
+.tools {
+  width: min(490px, 52%);
+}
+@media (max-width: 740px) {
+  .modeBar {
+    gap: 5px;
+  }
+  .modeNote {
+    flex-basis: 100%;
+  }
+  .modePicker button {
+    padding: 0 8px;
+  }
+  .inventory .source,
+  .inventory dl,
+  .rowDetail dl {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+  .tools {
+    width: 100%;
+  }
+  .sectionList button {
+    padding: 0 7px;
+  }
+  .rowDetail {
+    position: static;
+  }
+}
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.columns {
+  display: flex;
+  align-items: center;
+  gap: 6px 15px;
+  background: var(--card);
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+.columns label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.columns input {
+  width: 14px;
+  min-height: 14px;
+  accent-color: var(--blue);
+}
+.columnsBtn[aria-expanded="true"] {
+  color: var(--blue);
+  background: var(--tint);
+}
+.tools button.columnsBtn {
+  min-height: 28px;
+}
+@media (max-width: 1300px) {
+  .gridScroll table {
+    font-size: 12px;
+  }
+  .gridScroll :is(td, th) {
+    padding-inline: 4px;
+  }
+  .gridScroll .actions {
+    padding: 0 2px;
+  }
+  .gridScroll .link {
+    font-size: 12px;
+  }
+  .gridScroll .clip {
+    max-width: 115px;
+  }
+  .device {
+    gap: 4px;
+  }
+}
+@media (min-width: 741px) {
+  .gridScroll :is(td, th):nth-child(3) {
+    position: sticky;
+    left: 0;
+    background: var(--card);
+    box-shadow: 1px 0 var(--border);
+  }
+  .gridScroll th:nth-child(3) {
+    background: var(--soft);
+    z-index: 2;
+  }
+  .gridScroll tr.selected td:nth-child(3) {
+    background: var(--tint);
+  }
+}

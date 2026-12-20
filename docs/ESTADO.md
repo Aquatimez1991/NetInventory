@@ -1,4 +1,36 @@
-# Estado del desarrollo · 19/12/2026
+# Estado del desarrollo · 20/12/2026
+
+**0.2.0 preliminar para Windows x64**. Incremento local sobre 5e4b3c0. [Guía de modos](../README.md) · [Decisiones de esta versión](DECISIONES.md#adr-011--modos-y-consentimiento-por-equipo--20122026) · [Captura con datos sintéticos](images/inventario-sintetico.png).
+
+El usuario identificó que 0.1.1 solo ofrecía el escaneo rápido. Este corte incorpora Seguridad y Completo en la barra principal y en la consulta individual. En un rango, el descubrimiento examina todas las IP y el inventario se aprueba por equipo. No hay campañas automáticas de autenticación. Se mantiene el carácter preliminar hasta disponer de la matriz de referencia de Windows.
+
+| Área | Resultado de 0.2.0 | Falta |
+|---|---|---|
+| F0 y F1 · parciales | Descubrimiento con nombre local o PTR en caché. Revisión, reescaneo de selección, tabla configurable, resultado y detalle separados por fila. | Verificar red, tiempos, enrutamiento y cobertura real. Sin catálogo OUI, TCP ni DNS activo. |
+| F2 · parcial | Seguridad local y consulta individual por CIM con nombre, sesión integrada y Kerberos. Se muestran equipo, sistema, indicios, versión, servicios y fuentes de antivirus. | Transporte y permisos de laboratorio, cobertura de ambas vistas remotas HKLM, firmas por versión, clasificación concluyente y perfiles alternativos. |
+| F3 · parcial | Los dos informes ejecutivos se limitan al descubrimiento ICMP. Paquete NSIS generado. | Persistencia, historial, CSV/XLSX, instalación, actualización y aceptación. |
+| F4 · parcial | Completo añade memoria, CPU, discos, serie, programas, servicios y QFE. Lecturas por fuente con búsqueda y estados de cobertura. | Confirmar cobertura y rendimiento. Sin comparación histórica. |
+| F5 y F6 | No iniciadas. | Requieren autorizaciones y alcance propios. |
+
+### Verificación del corte 0.2.0
+
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline --locked -- -D warnings` y `cargo test --workspace --offline --locked` pasaron en Windows. **20 pruebas de motor y 3 del exportador**. Se comprobó que una selección explícita de 1024 IP cabe en la petición sin aumentar el límite de objetivos. Se probaron las fuentes permitidas por modo, sanitización, separación de indicios, servicio detenido, serie inválida, lectura parcial y reconsulta fuera de alcance. En el cliente de prueba se reemplazaron resolución, sesión y lectura por dobles antes de ejecutar Windows PowerShell. Se comprobó el recorrido de datos estructurados y el rechazo de IP o identidad distinta. Estos ensayos cubren partes de T01–T04, T09–T14, T16–T19 y T27.
+- `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run typecheck` y `npm.cmd run build` pasaron. **6 pruebas de interfaz y modelo**, incluidas búsqueda por nombre y servicio, orden, lecturas tardías, sustitución después de fallo y 1024 filas sintéticas. Se comprobó la ausencia de identificadores del laboratorio en el JS de distribución.
+- Playwright en Chrome, laboratorio aislado. Rango de 10 direcciones, consulta Completo de una fila y Seguridad de otra, navegación a Hardware y Software, búsqueda dentro de programas, lectura parcial y estado de servicio detenido. Se seleccionaron dos IP y se revisó el alcance nuevo en Rápido con cero lecturas de inventario heredadas. Se ocultó Latencia y se revisaron los temas claro y oscuro. Se probó Este equipo en Completo. La última captura muestra datos sintéticos de RAM, procesador y discos. Sin errores ni advertencias de consola en el recorrido. No se ejecutó una auditoría de accesibilidad.
+- `npm.cmd run tauri -- build --bundles nsis -- --offline --locked` generó el ejecutable y el paquete 0.2.0 para Windows x64. `7z t` pasó y el listado confirmó ejecutable y avisos. Con Vite cerrado, Windows UI Automation verificó el arranque y el cambio entre los tres modos en el ejecutable de distribución, cero resultados, Informe deshabilitado y cierre normal. La automatización inicial usaba InvokePattern, incompatible con los botones con estado. La repetición con TogglePattern verificó sus estados activos.
+- Se revisaron el estado y los cambios de Git. El directorio de distribución está excluido. No se ejecutó el instalador, no se actualizó la instalación existente y no se publicaron cambios de esta versión. Sin firma de editor. **Sin escaneos de red, sesiones reales, inventario de la estación ni comprobación real de Cortex** en las pruebas. No se da por superada ninguna fase completa.
+
+| Archivo en `output/NetInventory-0.2.0-windows-x64/` | SHA-256 |
+|---|---|
+| netinventory.exe | `7F464006A23F0D92E4723FB49677288B291C803668EA058F2227E8EB504EAE3C` |
+| NetInventory_0.2.0_x64-setup.exe | `A88B8F0BB70A531E95EA315345BFEB1D1CB30DB54C01CBC68363105A3F07A4DB` |
+
+### Siguiente validación
+
+F0 y F1 requieren laboratorio aislado aprobado por el responsable. Contrastar primero la identidad y los permisos de una estación de dominio, con DNS interno estable y una sola dirección. Verificar control de alcance, fallo de autenticación sin reintentos, silencio ICMP, destino no compatible, permisos denegados, positivo y negativo conocidos, fuentes contradictorias y servicio detenido mediante fixture. Registrar las versiones y las diferencias contra verdad local sin datos reales en Git. Las reglas deben continuar como no concluyentes mientras falten las firmas y la cobertura requeridas.
+
+## Antecedentes · 19/12/2026
+
 
 **0.1.1 preliminar para Windows x64**. Rama main, base de viabilidad 5224d17 y primera entrega de escritorio 7b85de7. GitHub Actions [completó en Windows la verificación de 0.1.0](https://github.com/Aquatimez1991/NetInventory/actions/runs/50577775970). Repositorio local inicialmente sin .git y remoto sin ramas. Se conservaron los ocho Markdown originales. Se usó la documentación de desarrollo y frontend 0.1.0 como guía de trabajo, sin incorporar archivos privados de esa biblioteca.
 
@@ -54,7 +86,3 @@ Incremento explícito del usuario independiente de la verificación de Cortex. [
 - Para reproducir los dos ejemplos sintéticos, desde la raíz usa `$env:NETINVENTORY_WRITE_SAMPLES='yes'`, `cargo test --locked -p netinventory render_both_formats_from_same_summary` y `Remove-Item Env:NETINVENTORY_WRITE_SAMPLES`. Genera o reemplaza únicamente los dos ejemplos en `output/reports`. No se incluyen documentos de escaneo en Git.
 - Se revisó el XML de las seis partes del DOCX, el título, la tabla editable de cinco filas, la ausencia de relaciones externas y los conteos 744, 187, 93 y 0. Se verificó el 72,7 % sobre 1024 examinadas en ambos formatos. Se inspeccionaron las páginas completas, 1/1 del DOCX renderizado con LibreOffice y Poppler y 1/1 del PDF directo mediante PDFium. No se probó la paginación en Microsoft Word.
 - Entrega local en `output/NetInventory-0.1.1-windows-x64/` con ejecutable, instalador, avisos y huellas. SHA-256 del ejecutable `58daf07f24c588e6cb7ba1923cd19b270f2d7f0b7aafc52c31f121f837b69984`. SHA-256 del instalador `aecc3d5e13b1fcdfc50d41f7e96b6cc31d9723bd6ef01db15fd54003f27497b6`. Sin firma institucional. No se ejecutó la instalación.
-
-## Siguiente paso
-
-Validar F0 y F1 en un laboratorio aislado que el responsable autorice de forma explícita. Registrar el segmento, la interfaz y los límites aprobados, versiones Windows y Cortex, un positivo y un negativo conocidos, un caso denegado y un destino enrutado. Comparar con verdad local, sin adjuntar datos reales al repositorio. Evaluar por separado el transporte que garantice identidad antes de habilitar inventario de otros equipos. Hasta entonces los resultados de red no acreditan presencia ni ausencia de Cortex.

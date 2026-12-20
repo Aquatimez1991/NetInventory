@@ -1,5 +1,6 @@
 use crate::{
     discovery::Outcome,
+    inventory::{Mode, Report},
     scope::{self, Interface},
 };
 use serde::{Deserialize, Serialize};
@@ -28,6 +29,7 @@ pub struct Preview {
     pub id: u32,
     pub interface: Interface,
     pub targets: Vec<Ipv4Addr>,
+    pub mode: Mode,
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -35,6 +37,7 @@ pub struct Observation {
     pub ip: Ipv4Addr,
     pub at: u64,
     pub result: Outcome,
+    pub hint: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -129,7 +132,87 @@ impl Drop for Diagnostic {
     }
 }
 
+pub struct InventoryTask {
+    _slot: Diagnostic,
+    interface: Interface,
+    request: InventoryRequest,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct InventoryRequest {
+    id: u32,
+    ip: Ipv4Addr,
+    mode: Mode,
+    host: String,
+    approved: bool,
+}
+
+impl InventoryTask {
+    pub fn inspect(self) -> Result<Report, &'static str> {
+        let request = &self.request;
+        let current = crate::discovery::interfaces()?;
+        if !current.contains(&self.interface) {
+            return Err(STALE);
+        }
+        if request.ip == self.interface.ip {
+            return Ok(crate::inventory::inspect_local(request.mode));
+        }
+        if current.iter().any(|i| i.ip == request.ip)
+            || !crate::discovery::direct(&self.interface, request.ip)
+        {
+            return Err("La IP no tiene ruta directa por la interfaz aprobada.");
+        }
+        Ok(crate::inventory::inspect_managed(
+            request.mode,
+            request.ip,
+            &request.host,
+        ))
+    }
+}
+
 impl Engine {
+    /// Approve a single observation. Never turn DNS hints into trusted endpoints.
+    pub fn inventory_task(
+        &self,
+        request: InventoryRequest,
+        domain: Option<&str>,
+    ) -> Result<InventoryTask, &'static str> {
+        let mut state = self.lock();
+        if state.busy() {
+            return Err(BUSY);
+        }
+        if !request.approved || request.mode == Mode::Quick {
+            return Err("Confirma el modo y la autorización de inventario.");
+        }
+        let job = state
+            .job
+            .as_ref()
+            .filter(|j| {
+                j.preview.id == request.id
+                    && j.duration.is_some()
+                    && j.rows.iter().any(|row| row.ip == request.ip)
+            })
+            .ok_or(STALE)?;
+        let interface = job.preview.interface.clone();
+        if request.ip == interface.ip {
+            if !request.host.is_empty() {
+                return Err(STALE);
+            }
+        } else if !domain.is_some_and(|d| crate::names::approved_name(&request.host, d)) {
+            return Err(
+                "Indica el nombre DNS completo del equipo en el dominio de esta estación. Se requiere un dominio Windows y Kerberos.",
+            );
+        }
+        state.pending = None;
+        state.diagnostic = true;
+        Ok(InventoryTask {
+            _slot: Diagnostic(self.clone()),
+            interface,
+            request,
+        })
+    }
+
     fn lock(&self) -> MutexGuard<'_, State> {
         self.0.lock().expect("engine state poisoned")
     }
@@ -144,7 +227,12 @@ impl Engine {
         Ok(Diagnostic(self.clone()))
     }
 
-    pub fn preview(&self, interface: Interface, spec: &str) -> Result<Preview, &'static str> {
+    pub fn preview(
+        &self,
+        interface: Interface,
+        spec: &str,
+        mode: Mode,
+    ) -> Result<Preview, &'static str> {
         let mut state = self.lock();
         state.pending = None;
         if state.busy() {
@@ -156,6 +244,7 @@ impl Engine {
             id: state.counter,
             interface,
             targets,
+            mode,
         };
         state.pending = Some((Instant::now(), preview.clone()));
         Ok(preview)
@@ -167,15 +256,36 @@ impl Engine {
         approved: bool,
         current: &[Interface],
     ) -> Result<(), &'static str> {
-        self.run(id, approved, current, crate::discovery::probe)
+        self.run_with_names(
+            id,
+            approved,
+            current,
+            crate::discovery::probe,
+            crate::names::hint,
+        )
     }
 
+    #[cfg(test)]
     fn run<F>(
         &self,
         id: u32,
         approved: bool,
         current: &[Interface],
         probe: F,
+    ) -> Result<(), &'static str>
+    where
+        F: Fn(&Interface, Ipv4Addr) -> Outcome + Send + Sync + 'static,
+    {
+        self.run_with_names(id, approved, current, probe, |_, _| None)
+    }
+
+    fn run_with_names<F>(
+        &self,
+        id: u32,
+        approved: bool,
+        current: &[Interface],
+        probe: F,
+        hint: fn(bool, Ipv4Addr) -> Option<String>,
     ) -> Result<(), &'static str>
     where
         F: Fn(&Interface, Ipv4Addr) -> Outcome + Send + Sync + 'static,
@@ -208,7 +318,7 @@ impl Engine {
             .spawn(move || {
                 thread::scope(|scope| {
                     for _ in 0..workers {
-                        scope.spawn(|| engine.worker(id, &probe));
+                        scope.spawn(|| engine.worker(id, &probe, hint));
                     }
                 });
             })
@@ -219,7 +329,12 @@ impl Engine {
         Ok(())
     }
 
-    fn worker(&self, id: u32, probe: &impl Fn(&Interface, Ipv4Addr) -> Outcome) {
+    fn worker(
+        &self,
+        id: u32,
+        probe: &impl Fn(&Interface, Ipv4Addr) -> Outcome,
+        hint: fn(bool, Ipv4Addr) -> Option<String>,
+    ) {
         loop {
             // Reservations, phase transitions and pacing share a mutex. There
             // is no pre-filled queue to drain when a pause is acknowledged.
@@ -254,6 +369,11 @@ impl Engine {
                 .unwrap_or(Outcome::Error {
                     reason: "La consulta se interrumpió.",
                 });
+            let hint = if matches!(result, Outcome::Observed { .. }) {
+                hint(ip == nic.ip, ip)
+            } else {
+                None
+            };
             let mut state = self.lock();
             let Some(job) = state.job.as_mut().filter(|j| j.preview.id == id) else {
                 return;
@@ -262,6 +382,7 @@ impl Engine {
                 ip,
                 at: now_ms(),
                 result,
+                hint,
             });
             job.complete_if_drained();
         }
@@ -364,28 +485,107 @@ mod tests {
     fn review_is_single_use_expiring_and_bound_to_interface() {
         let engine = Engine::default();
         let never = |_: &Interface, _| panic!("unexpected dispatch");
-        let first = engine.preview(nic(), "10.0.0.2").unwrap();
+        let first = engine.preview(nic(), "10.0.0.2", Mode::Quick).unwrap();
         assert!(engine.run(first.id, false, &[nic()], never).is_err());
         assert!(engine.run(first.id, true, &[nic()], never).is_err());
-        let second = engine.preview(nic(), "10.0.0.2").unwrap();
+        let second = engine.preview(nic(), "10.0.0.2", Mode::Quick).unwrap();
         assert!(engine.run(second.id, true, &[], never).is_err());
-        let third = engine.preview(nic(), "10.0.0.2").unwrap();
+        let third = engine.preview(nic(), "10.0.0.2", Mode::Quick).unwrap();
         engine.lock().pending.as_mut().unwrap().0 -= EXPIRY;
         assert!(engine.run(third.id, true, &[nic()], never).is_err());
     }
+
+    #[test]
+    fn inventory_requires_approved_completed_row_and_explicit_domain_name() {
+        let engine = Engine::default();
+        let id = engine
+            .preview(nic(), "10.0.0.1,10.0.0.9", Mode::Full)
+            .unwrap()
+            .id;
+        let req = || InventoryRequest {
+            id,
+            ip: Ipv4Addr::new(10, 0, 0, 1),
+            mode: Mode::Security,
+            host: "pc.lab.test".into(),
+            approved: true,
+        };
+        let check = |request| engine.inventory_task(request, Some("lab.test"));
+        assert!(check(req()).is_err());
+        engine
+            .run_with_names(
+                id,
+                true,
+                &[nic()],
+                |_, _| Outcome::NoResponse,
+                |_, _| panic!("no hint expected"),
+            )
+            .unwrap();
+        wait(&engine, id, |v| v.phase == Phase::Finished);
+        assert!(
+            check(InventoryRequest {
+                id: id + 1,
+                ..req()
+            })
+            .is_err()
+        );
+        assert!(
+            check(InventoryRequest {
+                ip: Ipv4Addr::new(10, 0, 0, 2),
+                ..req()
+            })
+            .is_err()
+        );
+        assert!(
+            check(InventoryRequest {
+                mode: Mode::Quick,
+                ..req()
+            })
+            .is_err()
+        );
+        assert!(
+            check(InventoryRequest {
+                approved: false,
+                ..req()
+            })
+            .is_err()
+        );
+        assert!(
+            check(InventoryRequest {
+                host: "outside.example".into(),
+                ..req()
+            })
+            .is_err()
+        );
+        assert!(engine.inventory_task(req(), None).is_err());
+        let slot = check(req()).unwrap();
+        assert!(check(req()).is_err());
+        drop(slot);
+        assert!(
+            check(InventoryRequest {
+                ip: nic().ip,
+                host: String::new(),
+                ..req()
+            })
+            .is_ok()
+        );
+    }
+
     #[test]
     fn diagnostic_slot_is_held_by_worker() {
         let engine = Engine::default();
         let slot = engine.diagnostic().unwrap();
         assert!(engine.diagnostic().is_err());
-        assert!(engine.preview(nic(), "10.0.0.2").is_err());
+        assert!(engine.preview(nic(), "10.0.0.2", Mode::Quick).is_err());
         drop(slot);
         assert!(engine.diagnostic().is_ok());
     }
     #[test]
     fn pause_resume_cancel_and_drain() {
         let engine = Engine::default();
-        let id = engine.preview(nic(), "10.0.0.0/24").unwrap().id;
+        let id = engine
+            .preview(nic(), "10.0.0.0/24", Mode::Quick)
+            .unwrap()
+            .id;
         let gate = Arc::new(Mutex::new(()));
         let lock = gate.lock().unwrap();
         let access = gate.clone();
@@ -417,7 +617,10 @@ mod tests {
     #[test]
     fn executive_counts_come_only_from_the_current_job() {
         let engine = Engine::default();
-        let id = engine.preview(nic(), "10.0.0.1-10.0.0.3").unwrap().id;
+        let id = engine
+            .preview(nic(), "10.0.0.1-10.0.0.3", Mode::Quick)
+            .unwrap()
+            .id;
         engine
             .run(id, true, &[nic()], |_, ip| match ip.octets()[3] {
                 1 => Outcome::Observed {
@@ -440,7 +643,10 @@ mod tests {
     #[test]
     fn concurrency_and_spacing_are_bounded() {
         let engine = Engine::default();
-        let id = engine.preview(nic(), "10.0.0.1-10.0.0.12").unwrap().id;
+        let id = engine
+            .preview(nic(), "10.0.0.1-10.0.0.12", Mode::Quick)
+            .unwrap()
+            .id;
         let active = AtomicUsize::new(0);
         let peak = Arc::new(AtomicUsize::new(0));
         let high = peak.clone();

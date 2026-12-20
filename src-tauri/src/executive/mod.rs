@@ -12,7 +12,7 @@ const LIMITS: &str = "Qué se pudo verificar";
 const ACTION: &str = "Siguiente paso";
 const NOTE: &str =
     "Cada dirección IPv4 se cuenta una vez. Un equipo puede tener varias direcciones.";
-const CORTEX: &str = "El escaneo rápido no comprueba si Cortex XDR está instalado.";
+const CORTEX: &str = "Este informe de red no certifica la instalación de Cortex XDR.";
 const CAUTION: &str =
     "La falta de respuesta puede deberse a filtros de red o a problemas de conexión.";
 const HEADERS: [&str; 3] = ["Resultado", "Cantidad", "Interpretación"];
@@ -132,7 +132,7 @@ impl Document {
                 ("Sin examinar", pending, "La consulta no llegó a iniciarse."),
             ],
             footer: format!(
-                "NetInventory {} · Escaneo rápido · Resumen sin identificadores",
+                "NetInventory {} · Respuestas ICMP · Resumen sin identificadores",
                 env!("CARGO_PKG_VERSION")
             ),
         })

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accept, subnet, active, duration, totals, visible } from "../src/model.ts";
+import { accept, applyRead, fields, subnet, active, duration, totals, visible } from "../src/model.ts";
 
 const rows = Array.from({ length: 1024 }, (_, n) => ({
   ip: `10.0.${Math.floor(n / 256)}.${n % 256}`,
@@ -41,4 +41,43 @@ test("explicit subnet shortcut preserves non-octet masks", () => {
   assert.equal(subnet({ ip: "192.168.23.122", prefix: 22 }), "192.168.20.0/22");
   assert.equal(subnet({ ip: "172.16.1.3", prefix: 31 }), "172.16.1.2/31");
   assert.equal(subnet({ ip: "10.0.0.5", prefix: 32 }), "10.0.0.5/32");
+});
+test("row lookup retains discovery and replaces previous readings after failure", () => {
+  const scan = { preview: { id: 1 }, snapshot: { phase: "finished", rows: rows.slice(0, 3) } };
+  const sample = {
+    at: 100,
+    report: {
+      inventory: "partial",
+      os: "Windows Lab",
+      name: "PC-3",
+      manufacturer: "Lab",
+      products: ["Traps"],
+      versions: ["Demo"],
+      serviceStates: ["Detenido"],
+    },
+  };
+  const loaded = applyRead(scan, 1, rows[0].ip, { diagnostic: sample });
+  assert.equal(loaded.snapshot.rows[0].result.state, "noResponse");
+  assert.equal(loaded.snapshot.rows[1], rows[1]);
+  assert.equal(fields(loaded.snapshot.rows[0]).cortex, "Con indicios");
+  for (const query of ["PC-3", "lab", "traps", "Detenido", "Demo", "parcial"]) {
+    assert.equal(visible(loaded.snapshot.rows, "indications", query, "name", true).length, 1);
+  }
+  assert.equal(visible(loaded.snapshot.rows, "incomplete", "", "verification", true).length, 1);
+  assert.equal(visible(loaded.snapshot.rows, "unchecked", "", "os", false).length, 2);
+  const failed = applyRead(loaded, 1, rows[0].ip, { issue: "denegado" });
+  assert.equal(failed.snapshot.rows[0].diagnostic, undefined);
+  assert.equal(fields(failed.snapshot.rows[0]).cortex, "Sin verificar");
+  assert.equal(applyRead(loaded, 2, rows[0].ip, { pending: true }), loaded);
+  const running = { ...scan, snapshot: { ...scan.snapshot, phase: "running" } };
+  assert.equal(applyRead(running, 1, rows[0].ip, { diagnostic: sample }), running);
+});
+test("DNS hints can be searched but never imply inventory", () => {
+  const hints = [
+    { ...rows[1], hint: "LAB-10" },
+    { ...rows[3], hint: "LAB-2" },
+  ];
+  assert.equal(visible(hints, "unchecked", "lab", "name", true)[0].hint, "LAB-2");
+  assert.equal(visible(hints, "checked", "", "name", false).length, 0);
+  assert.equal(fields(hints[0]).verification, "Sin consultar");
 });

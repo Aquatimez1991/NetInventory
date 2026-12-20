@@ -4,8 +4,8 @@ mod executive;
 
 use netinventory_engine::{
     discovery::interfaces,
-    inventory::{Report, inspect_local},
-    job::{Action, Engine, Preview, Snapshot, now_ms},
+    inventory::{Mode, Report, inspect_local},
+    job::{Action, Engine, InventoryRequest, Preview, Snapshot, now_ms},
     scope::Interface,
 };
 use serde::Serialize;
@@ -23,12 +23,13 @@ async fn preview_scope(
     index: u32,
     ip: Ipv4Addr,
     spec: String,
+    mode: Mode,
 ) -> Result<Preview, &'static str> {
     let nic = interfaces()?
         .into_iter()
         .find(|item| item.index == index && item.ip == ip)
         .ok_or("La interfaz ya no está disponible. Actualiza la lista.")?;
-    engine.preview(nic, &spec)
+    engine.preview(nic, &spec, mode)
 }
 
 #[tauri::command]
@@ -63,17 +64,40 @@ struct DiagnosticReport {
 }
 
 #[tauri::command]
-async fn check_workstation(engine: State<'_, Engine>) -> Result<DiagnosticReport, &'static str> {
+async fn check_workstation(
+    engine: State<'_, Engine>,
+    mode: Mode,
+) -> Result<DiagnosticReport, &'static str> {
+    if mode == Mode::Quick {
+        return Err("Elige Seguridad o Completo.");
+    }
     let slot = engine.diagnostic()?;
+    timed_read(move || {
+        let _slot = slot;
+        Ok(inspect_local(mode))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn verify_selected(
+    engine: State<'_, Engine>,
+    request: InventoryRequest,
+) -> Result<DiagnosticReport, &'static str> {
+    let task = engine.inventory_task(request, netinventory_engine::domain().as_deref())?;
+    timed_read(move || task.inspect()).await
+}
+
+async fn timed_read(
+    read: impl FnOnce() -> Result<Report, &'static str> + Send + 'static,
+) -> Result<DiagnosticReport, &'static str> {
     let (send, recv) = tokio::sync::oneshot::channel();
     std::thread::Builder::new()
         .spawn(move || {
-            let _slot = slot;
-            let report = inspect_local();
-            let _ = send.send(DiagnosticReport {
+            let _ = send.send(read().map(|report| DiagnosticReport {
                 at: now_ms(),
                 report,
-            });
+            }));
         })
         .map_err(|_| "No se pudo iniciar la revisión.")?;
     tokio::time::timeout(Duration::from_secs(45), recv)
@@ -81,7 +105,7 @@ async fn check_workstation(engine: State<'_, Engine>) -> Result<DiagnosticReport
         .map_err(
             |_| "Se superaron los 45 s. Resultado no concluyente. Espera a que termine la lectura.",
         )?
-        .map_err(|_| "La revisión se interrumpió. No hay resultados válidos.")
+        .map_err(|_| "La revisión se interrumpió. No hay resultados válidos.")?
 }
 
 fn main() {
@@ -94,6 +118,7 @@ fn main() {
             get_snapshot,
             change_scan,
             executive::export_report,
+            verify_selected,
             check_workstation
         ])
         .run(tauri::generate_context!())
