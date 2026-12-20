@@ -55,6 +55,9 @@ const api: Gateway = {
     if (offset >= rows.length) snapshot = { ...snapshot, phase: "finished", inFlight: 0 };
     return snapshot;
   },
+  exportReport: async () => {
+    throw "El laboratorio de interfaz no escribe archivos. Usa los ejemplos sintéticos generados por las pruebas Rust.";
+  },
   inspect: async () => ({
     at: 1797710400000,
     report: {

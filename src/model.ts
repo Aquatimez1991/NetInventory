@@ -45,6 +45,7 @@ export type Diagnostic = {
   };
 };
 export interface Gateway {
+  exportReport: (id: number, format: "pdf" | "docx") => Promise<boolean>;
   list: () => Promise<Network[]>;
   preview: (nic: Network, spec: string) => Promise<Preview>;
   start: (id: number, approved: boolean) => Promise<Snapshot>;

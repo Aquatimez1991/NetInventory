@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod executive;
+
 use netinventory_engine::{
     discovery::interfaces,
     inventory::{Report, inspect_local},
@@ -91,6 +93,7 @@ fn main() {
             start_scan,
             get_snapshot,
             change_scan,
+            executive::export_report,
             check_workstation
         ])
         .run(tauri::generate_context!())

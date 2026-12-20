@@ -818,3 +818,49 @@ pre {
     outline: 2px solid Highlight;
   }
 }
+.utilities .export {
+  background: none;
+  border: none;
+  color: var(--blue);
+  padding: 0 10px;
+  margin-right: 10px;
+  min-height: 28px;
+}
+.utilities .export:disabled {
+  color: var(--muted);
+  opacity: 1;
+}
+.format {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  margin: 16px 0 8px;
+}
+.format select {
+  font-weight: 400;
+}
+dialog output {
+  display: block;
+  color: var(--positive);
+  font-weight: 600;
+  margin-top: 8px;
+}
+@media (max-width: 800px) {
+  .utilities span {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .utilities .export {
+    margin-right: 0;
+    padding: 0 2px;
+    gap: 3px;
+  }
+  .brand {
+    padding-right: 4px;
+  }
+  .top {
+    padding: 0 7px;
+    gap: 0 2px;
+  }
+}

@@ -66,7 +66,19 @@ pub struct Snapshot {
     pub rows: Vec<Observation>,
 }
 
+#[derive(Clone, Debug)]
+pub struct ReportData {
+    pub started_at: u64,
+    pub elapsed_ms: u64,
+    pub phase: Phase,
+    pub targets: usize,
+    pub observed: usize,
+    pub no_response: usize,
+    pub errors: usize,
+}
+
 struct Job {
+    started_at: u64,
     preview: Preview,
     started: Instant,
     duration: Option<Duration>,
@@ -182,6 +194,7 @@ impl Engine {
         }
         let workers = WORKERS.min(preview.targets.len());
         state.job = Some(Job {
+            started_at: now_ms(),
             preview,
             started: Instant::now(),
             duration: None,
@@ -269,6 +282,36 @@ impl Engine {
         };
         job.complete_if_drained();
         Ok(())
+    }
+
+    /// Read only aggregate counts from the sealed job. No UI-supplied results.
+    pub fn report(&self, id: u32) -> Result<ReportData, &'static str> {
+        let state = self.lock();
+        let job = state
+            .job
+            .as_ref()
+            .filter(|j| j.preview.id == id)
+            .ok_or(STALE)?;
+        let duration = job
+            .duration
+            .ok_or("Espera a que el trabajo termine o se cancele.")?;
+        let mut data = ReportData {
+            started_at: job.started_at,
+            elapsed_ms: duration.as_millis() as u64,
+            phase: job.phase,
+            targets: job.preview.targets.len(),
+            observed: 0,
+            no_response: 0,
+            errors: 0,
+        };
+        for row in &job.rows {
+            match row.result {
+                Outcome::Observed { .. } => data.observed += 1,
+                Outcome::NoResponse => data.no_response += 1,
+                Outcome::Error { .. } => data.errors += 1,
+            }
+        }
+        Ok(data)
     }
 
     pub fn snapshot(&self, id: u32) -> Result<Snapshot, &'static str> {
@@ -362,13 +405,38 @@ mod tests {
         engine.control(id, Action::Cancel).unwrap();
         let cancelling = engine.snapshot(id).unwrap();
         assert_eq!(cancelling.phase, Phase::Cancelling);
+        assert!(engine.report(id).is_err());
         assert!(engine.diagnostic().is_err());
         drop(lock);
         let end = wait(&engine, id, |v| v.phase == Phase::Cancelled);
         assert_eq!(end.rows.len(), cancelling.in_flight);
+        assert_eq!(engine.report(id).unwrap().no_response, end.rows.len());
         assert_eq!(end.in_flight, 0);
         assert!(end.sequence > cancelling.sequence);
     }
+    #[test]
+    fn executive_counts_come_only_from_the_current_job() {
+        let engine = Engine::default();
+        let id = engine.preview(nic(), "10.0.0.1-10.0.0.3").unwrap().id;
+        engine
+            .run(id, true, &[nic()], |_, ip| match ip.octets()[3] {
+                1 => Outcome::Observed {
+                    latency: 3,
+                    mac: None,
+                },
+                2 => Outcome::NoResponse,
+                _ => Outcome::Error { reason: "test" },
+            })
+            .unwrap();
+        wait(&engine, id, |v| v.phase == Phase::Finished);
+        let data = engine.report(id).unwrap();
+        assert_eq!(
+            (data.targets, data.observed, data.no_response, data.errors),
+            (3, 1, 1, 1)
+        );
+        assert!(engine.report(id + 1).is_err());
+    }
+
     #[test]
     fn concurrency_and_spacing_are_bounded() {
         let engine = Engine::default();

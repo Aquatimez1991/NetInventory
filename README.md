@@ -1,4 +1,4 @@
-# NetInventory · 0.1.0 preliminar
+# NetInventory · 0.1.1 preliminar
 
 Utilidad local para Windows x64. Permite revisar un alcance IPv4, buscar respuestas ICMP en la subred privada seleccionada e inspeccionar fuentes de inventario **de la estación actual**. No inicia sondeos al abrirse. La detección remota de Cortex XDR sigue pendiente de validación en laboratorio.
 
@@ -16,6 +16,14 @@ Utilidad local para Windows x64. Permite revisar un alcance IPv4, buscar respues
 6. En **Este equipo**, pulsa **Revisar este equipo** para consultar con la identidad actual las fuentes locales. No modifica servicios ni configura permisos. Si hay acceso denegado o una fuente no compatible, conserva el estado y solicita revisión al administrador. Si Windows no devuelve la lectura en 45 s, el cupo se mantiene hasta que termine. Si queda bloqueado, cierra la aplicación antes de otra revisión.
 
 La acción de escaneo está limitada a 1024 IP únicas, ocho consultas en vuelo y 25 inicios por segundo por proceso. Se excluyen la dirección de red y la de difusión en CIDR hasta /30. Se incluyen los extremos en /31 y /32 si son válidos en la interfaz. No ejecutes varias instancias al mismo tiempo. Todavía no hay política institucional de segmentos aprobados ni historial persistente.
+
+## Informe ejecutivo
+
+Al finalizar o cancelar un escaneo, pulsa **Informe**, selecciona **PDF** o **Word editable (.docx)** y elige **Guardar como…**. Usa un nombre nuevo en una carpeta autorizada. Los documentos no requieren una instalación de Office para generarse. La tabla de Word queda editable.
+
+El resumen incluye inicio UTC, duración, estado, direcciones examinadas, respuestas ICMP, errores, direcciones sin respuesta y sin examinar. La tasa de respuesta usa como denominador las direcciones examinadas, incluidos los errores. Si no se inició ninguna consulta se indica que la tasa no está disponible. El informe cubre el trabajo completo aunque se hayan aplicado filtros o se esté viendo Favoritos.
+
+Se excluyen las direcciones individuales, las MAC, los nombres de equipo e interfaz y las lecturas del diagnóstico local. El archivo guardado permanece en la ubicación elegida tras salir. La aplicación no lo sube a ningún servicio. Evita ubicaciones sincronizadas si tu política exige almacenamiento exclusivamente local.
 
 ## Interpretación
 

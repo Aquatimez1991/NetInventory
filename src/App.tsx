@@ -1,5 +1,6 @@
 import {
   CircleHelp,
+  FileText,
   Moon,
   Sun,
   Monitor,
@@ -72,6 +73,75 @@ export function Modal({
     </dialog>
   );
 }
+function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: () => void }) {
+  const [format, setFormat] = useState<"pdf" | "docx">("pdf");
+  const [writing, setWriting] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  async function save() {
+    if (writing) return;
+    setWriting(true);
+    setError("");
+    setNotice("");
+    try {
+      const saved = await api.exportReport(scan.preview.id, format);
+      setNotice(saved ? "Informe guardado." : "Guardado cancelado.");
+    } catch (err) {
+      setError(failure(err));
+    } finally {
+      setWriting(false);
+    }
+  }
+  return (
+    <Modal
+      title="Informe ejecutivo"
+      close={() => {
+        if (!writing) close();
+      }}
+    >
+      <p>
+        <strong>{phases[scan.snapshot.phase]}</strong> · {scan.snapshot.rows.length} de{" "}
+        {scan.preview.targets.length} IP examinadas.
+      </p>
+      <p>
+        El documento resume todo el escaneo, incluidos los errores y las direcciones sin examinar. Los
+        filtros y favoritos no cambian los totales.
+      </p>
+      <p>Omite direcciones IP, MAC y nombres. No evalúa la instalación de Cortex XDR.</p>
+      <label className="format">
+        Formato del informe
+        <select
+          value={format}
+          disabled={writing}
+          onChange={(e) => {
+            setFormat(e.target.value === "pdf" ? "pdf" : "docx");
+            setNotice("");
+            setError("");
+          }}
+        >
+          <option value="pdf">PDF</option>
+          <option value="docx">Word editable (.docx)</option>
+        </select>
+      </label>
+      <p>Elige un nombre nuevo en una carpeta autorizada.</p>
+      {error && (
+        <div className="alert" role="alert">
+          {error}
+        </div>
+      )}
+      <output>{notice}</output>
+      <footer>
+        <button type="button" disabled={writing} onClick={close}>
+          Cerrar
+        </button>
+        <button type="button" className="primary" disabled={writing} onClick={() => void save()}>
+          {writing ? "Guardando…" : "Guardar como…"}
+        </button>
+      </footer>
+    </Modal>
+  );
+}
+
 function Help({ close }: { close: () => void }) {
   return (
     <Modal title="Guía rápida" close={close}>
@@ -222,6 +292,7 @@ export function App({ api }: { api: Gateway }) {
   const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [local, setLocal] = useState(false);
   const [help, setHelp] = useState(false);
+  const [exporting, setExporting] = useState(false);
   const [interfaces, setInterfaces] = useState<Adapter[]>([]);
   const [selected, setSelected] = useState("");
   const [spec, setSpec] = useState("");
@@ -390,6 +461,22 @@ export function App({ api }: { api: Gateway }) {
           </button>
         </nav>
         <div className="utilities">
+          {!local && (
+            <button
+              type="button"
+              className="export"
+              title={
+                scan && !running
+                  ? "Exportar el escaneo completo en PDF o Word"
+                  : "Disponible tras finalizar o cancelar el escaneo"
+              }
+              disabled={!scan || disabled}
+              onClick={() => setExporting(true)}
+            >
+              <FileText />
+              Informe
+            </button>
+          )}
           <span>
             <ShieldCheck />
             Solo lectura
@@ -611,8 +698,9 @@ export function App({ api }: { api: Gateway }) {
             </span>
           </>
         )}
-        <span className="version">v0.1.0</span>
+        <span className="version">v0.1.1</span>
       </footer>
+      {exporting && scan && <ExportDialog api={api} scan={scan} close={() => setExporting(false)} />}
       {help && <Help close={() => setHelp(false)} />}
       {preview && (
         <Review

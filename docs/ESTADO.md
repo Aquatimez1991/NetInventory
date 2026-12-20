@@ -1,6 +1,6 @@
 # Estado del desarrollo · 19/12/2026
 
-**0.1.0 preliminar para Windows x64**. Rama main, base de viabilidad 5224d17. El corte de escritorio incluye este registro y se identifica con `git log -1 -- src-tauri/src/main.rs`. Repositorio local inicialmente sin .git y remoto sin ramas. Se conservaron los ocho Markdown originales. Se usó la documentación de desarrollo y frontend 0.1.0 como guía de trabajo, sin incorporar archivos privados de esa biblioteca.
+**0.1.1 preliminar para Windows x64**. Rama main, base de viabilidad 5224d17 y primera entrega de escritorio 7b85de7. GitHub Actions [completó en Windows la verificación de 0.1.0](https://github.com/Aquatimez1991/NetInventory/actions/runs/50577775970). Repositorio local inicialmente sin .git y remoto sin ramas. Se conservaron los ocho Markdown originales. Se usó la documentación de desarrollo y frontend 0.1.0 como guía de trabajo, sin incorporar archivos privados de esa biblioteca.
 
 | Fase | Resultado verificable | Falta para cerrar |
 |---|---|---|
@@ -12,7 +12,7 @@
 
 Windows NT 10.0.26300 x64, Rust y Cargo 1.94.0 MSVC, Visual Studio 2022 con toolsets 14.29 y 14.44 presentes, SDK 10.0.19041 y 10.0.26100 presentes, WebView2 159.0.4402.72, Node 24.19.0, npm 11.17.0 y Git 2.50.0.windows.1. Versiones observadas en desarrollo. No representan una matriz de compatibilidad.
 
-## Pruebas ejecutadas
+## Corte 0.1.0 · Pruebas ejecutadas
 
 | Comando o caso | Resultado local |
 |---|---|
@@ -39,10 +39,21 @@ Windows NT 10.0.26300 x64, Rust y Cargo 1.94.0 MSVC, Visual Studio 2022 con tool
 
 | Archivo | SHA-256 |
 |---|---|
-| `target/release/netinventory.exe` | `8BBAE12E07CF91ED071D5A924E81D4A540411DBCE2298F66A855D2FA2A66DB76` |
-| `target/release/bundle/nsis/NetInventory_0.1.0_x64-setup.exe` | `8E4F14F09D7075E7EE018B4229EF831209547EE7294E261CB5460551604758D5` |
+| `output/NetInventory-0.1.0-windows-x64/netinventory.exe` | `8BBAE12E07CF91ED071D5A924E81D4A540411DBCE2298F66A855D2FA2A66DB76` |
+| `output/NetInventory-0.1.0-windows-x64/NetInventory_0.1.0_x64-setup.exe` | `8E4F14F09D7075E7EE018B4229EF831209547EE7294E261CB5460551604758D5` |
 
 Son huellas de esta compilación, sin firma de editor. No se instaló, desinstaló ni probó una actualización. No se comprobó el funcionamiento del producto sin Internet mediante captura de tráfico.
+
+## Corte 0.1.1 · Informe ejecutivo
+
+Incremento explícito del usuario independiente de la verificación de Cortex. [ADR-010](DECISIONES.md) documenta las diferencias con la exportación tabular CSV/XLSX de F3, que sigue pendiente. El resumen de direcciones es una función adicional. Los resultados no se conservan al cerrar ni se envían a un servicio.
+
+- `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked --offline -- -D warnings` y `cargo test --workspace --locked --offline` pasaron. 12 pruebas del motor y 3 del exportador. Se rechazaron estados activos, identificadores obsoletos, extensión distinta y reemplazo de un archivo existente. Se verificó el denominador tras cancelar, incluso sin direcciones examinadas.
+- `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build` con typecheck y `npm.cmd run tauri -- build --bundles nsis -- --offline --locked` pasaron. Cuatro pruebas de frontend. Se comprobó el contenedor NSIS con 7-Zip. La aplicación de distribución abrió en espera con el botón Informe deshabilitado. La validación de campos vacíos mantuvo cero resultados.
+- Con Playwright en Chrome se comprobó que Informe permaneciera deshabilitado durante la ejecución y se habilitara tras cancelar. El diálogo mostró 624 de 1024 direcciones examinadas del trabajo sintético. Se seleccionó Word y el doble de interfaz bloqueó la escritura como corresponde. Se probó Escape y la consola quedó sin errores. La escritura real con el diálogo nativo a partir de un trabajo de red no se ejecutó.
+- Para reproducir los dos ejemplos sintéticos, desde la raíz usa `$env:NETINVENTORY_WRITE_SAMPLES='yes'`, `cargo test --locked -p netinventory render_both_formats_from_same_summary` y `Remove-Item Env:NETINVENTORY_WRITE_SAMPLES`. Genera o reemplaza únicamente los dos ejemplos en `output/reports`. No se incluyen documentos de escaneo en Git.
+- Se revisó el XML de las seis partes del DOCX, el título, la tabla editable de cinco filas, la ausencia de relaciones externas y los conteos 744, 187, 93 y 0. Se verificó el 72,7 % sobre 1024 examinadas en ambos formatos. Se inspeccionaron las páginas completas, 1/1 del DOCX renderizado con LibreOffice y Poppler y 1/1 del PDF directo mediante PDFium. No se probó la paginación en Microsoft Word.
+- Entrega local en `output/NetInventory-0.1.1-windows-x64/` con ejecutable, instalador, avisos y huellas. SHA-256 del ejecutable `58daf07f24c588e6cb7ba1923cd19b270f2d7f0b7aafc52c31f121f837b69984`. SHA-256 del instalador `aecc3d5e13b1fcdfc50d41f7e96b6cc31d9723bd6ef01db15fd54003f27497b6`. Sin firma institucional. No se ejecutó la instalación.
 
 ## Siguiente paso
 
