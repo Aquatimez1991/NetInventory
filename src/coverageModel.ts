@@ -1,4 +1,5 @@
-import { sourceLabels, hasEvidence, type Row } from "./model.ts";
+import { sourceLabels, hasEvidence, antivirusReading, type Row } from "./model.ts";
+import { privateIp } from "./segment.ts";
 
 export const avNames = {
   registered: "Con producto",
@@ -31,16 +32,12 @@ export interface CoverageRow {
 export function fromScan(row: Row): CoverageRow {
   const read = row.pending || row.issue ? undefined : row.diagnostic;
   const report = read?.report;
-  const av = report?.sources.find((s) => s.antivirus);
-  const products =
-    av && (av.status === "success" || av.status === "partial")
-      ? [...new Set(av.detail.map((p) => p.trim()).filter(Boolean))]
-      : [];
+  const { status, products } = antivirusReading(row);
   const waiting = !read && !row.pending && !row.issue;
   const info = report
     ? [
         sourceLabels[report.inventory],
-        `Security Center · ${sourceLabels[av?.status ?? "notAttempted"]}`,
+        `Security Center · ${sourceLabels[status]}`,
         ...report.products,
         ...report.versions,
         ...report.serviceStates,
@@ -58,7 +55,7 @@ export function fromScan(row: Row): CoverageRow {
       ? "unchecked"
       : products.length
         ? "registered"
-        : av?.status === "success"
+        : status === "success"
           ? "empty"
           : "unknown",
     products,
@@ -123,21 +120,13 @@ export function filterCoverage(rows: CoverageRow[], filter: CoverageFilter, quer
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-function validText(value: unknown, max = 256): value is string {
+export function validText(value: unknown, max = 256): value is string {
   return (
     typeof value === "string" &&
     !!value.trim() &&
     value.length <= max &&
     !/[\p{Cc}\p{Cf}\p{Cs}\u2028\u2029]/u.test(value)
   );
-}
-function privateIp(ip: unknown): ip is string {
-  if (typeof ip !== "string") return false;
-  const parts = ip.split(".");
-  if (parts.length !== 4 || !parts.every((n) => /^(0|[1-9]\d{0,2})$/.test(n) && Number(n) <= 255))
-    return false;
-  const [a, b] = parts.map(Number);
-  return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
 }
 
 function parseRow(value: unknown, now: number): CoverageRow | null {

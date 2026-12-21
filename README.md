@@ -1,8 +1,8 @@
-# NetInventory · 0.3.0 preliminar
+# NetInventory · 0.4.0 preliminar
 
 Aplicación local de Windows x64 para descubrir direcciones IPv4 en una red privada autorizada y consultar el inventario de un equipo de Windows con la sesión del operador. Al abrir solo lista las interfaces. No guarda contraseñas ni inicia escaneos.
 
-![Rango sintético en modo Completo con el detalle de hardware abierto](docs/images/inventario-sintetico.png)
+![Un segmento de laboratorio con 254 IP examinadas y 23 respuestas](docs/images/segmento-sintetico.png)
 
 *Ejemplo de interfaz con datos sintéticos. Las lecturas remotas y las firmas de Cortex XDR siguen pendientes de contrastar en un laboratorio autorizado.*
 
@@ -10,14 +10,14 @@ Aplicación local de Windows x64 para descubrir direcciones IPv4 en una red priv
 
 **Cobertura → Escaneo** muestra las IP examinadas y el inventario disponible de cada fila, aun cuando el equipo no respondió a ICMP. Usa la flecha de cada fila para ver fuente y evidencia. La búsqueda acepta equipo, IP, fuente o producto. Un escaneo Rápido por sí solo deja las IP «Sin consultar». Se mantiene la consulta remota individual con sesión de Windows. Un grupo de trabajo no necesita dominio para la revisión local.
 
-**Cobertura → Importar fichas** permite revisar hasta 1024 observaciones en conjunto, sin establecer conexiones con los equipos. Se admiten ficheros de NetInventory y lotes de TI con el [formato de cobertura v1](docs/COBERTURA.md).
+**Cobertura → Importar datos** permite revisar hasta 1024 observaciones sin establecer conexiones con los equipos. Se admiten [fichas JSON de cobertura o una tabla CSV o TSV](docs/COBERTURA.md). En **Importadas**, escribe un rango en **Segmento** para revisar una sola sede. Puedes cambiar de segmento sobre el mismo lote.
 
 1. Para preparar una ficha en una estación autorizada, abre **Este equipo**. Si necesitas cotejarla por dirección, selecciona su IP privada en **IP en la próxima ficha** antes de revisar. La opción inicial omite la dirección.
 2. Pulsa **Revisar este equipo** y después **Guardar ficha JSON…**. Usa una carpeta autorizada. Una ficha requiere el nombre del equipo y contiene datos internos en texto claro.
-3. En la estación del analista, elige los archivos juntos en **Cobertura → Importar fichas…**. Si ya hay un alcance de red, **Solo IP del alcance actual** filtra las direcciones coincidentes. El recuento corresponde a direcciones distintas. El filtro no atribuye automáticamente la ficha a la máquina actual.
+3. En la estación del analista, elige las fichas juntas en **Cobertura → Importar datos…**. Si ya hay un alcance de red, **Solo IP del alcance actual** filtra las direcciones coincidentes. El recuento corresponde a direcciones distintas. El filtro no atribuye automáticamente la ficha a la máquina actual.
 4. En **Importadas**, elige **Sin Cortex o sin antivirus · TI** o cada criterio por separado. Estos filtros requieren un dictamen de verificación completa declarado por la fuente. Las fichas generadas por esta versión conservan indicios y registros, sin certificar ausencias. **Sin registros de antivirus** separa las fuentes leídas y vacías de las lecturas fallidas. Un producto registrado no acredita protección activa.
 
-![Cobertura de un lote sintético acotado a las IP seleccionadas](docs/images/cobertura-sintetica.png)
+![Cobertura de una tabla sintética filtrada por segmento](docs/images/segmento-importado.png)
 
 El lote se conserva en memoria hasta reemplazarlo, quitarlo o cerrar la aplicación. Las importaciones no alteran la tabla de red ni el PDF o Word. Consulta los [criterios de autenticación y firma](docs/COBERTURA.md#firma-de-la-aplicación).
 
@@ -33,11 +33,11 @@ Para revisar la estación actual sin escanear una red, abre **Este equipo**, eli
 
 ### Escaneo de red
 
-1. Selecciona la interfaz en **Escaneo de red**. Introduce una IP privada, un CIDR alineado o un intervalo inclusivo conectado directamente. Puedes combinar términos con comas. **Subred** solo rellena el rango.
+1. Escribe un segmento privado conectado directamente en **Rango IPv4**. Puedes indicar una IP, un CIDR alineado como `192.168.1.0/24` o un intervalo como `192.168.1.1-254`. La opción **Automática** identifica la interfaz que contiene el rango completo. Si hay varias coincidencias debes elegir una. Cambiar de interfaz conserva el texto. **Subred** rellena el campo. Si el segmento queda fuera de las subredes locales, **Ver en Cobertura** abre el filtro de archivos con el mismo rango. El escaneo activo sigue limitado al enlace directo.
 2. Elige el modo y pulsa **Escanear**. Revisa la lista exacta. En Seguridad y Completo, selecciona también el equipo cuyo inventario quieres leer. Solo confirma si tienes autorización para todo el alcance y las fuentes elegidas. Cada revisión es de un solo uso y dura dos minutos.
 3. En un rango, el descubrimiento cubre todas las IP. El inventario se consulta **equipo por equipo**. Al finalizar el descubrimiento se consulta el elegido en la confirmación. Si cancelas el descubrimiento se omite esa consulta. Para leer o volver a consultar otras filas sin repetir el descubrimiento, pulsa **Consultar…** o el nombre del modo en la columna **Inventario**. También funciona si hubo silencio ICMP.
 4. Expande la fila con la flecha. En **General** aparecen la identidad y el sistema. En **Seguridad** verás candidatos y limitaciones. **Hardware**, **Software**, **Servicios** y **Actualizaciones** corresponden a Completo. **Evidencia** muestra la fecha y el estado por fuente. Los listados largos incluyen un buscador propio.
-5. Usa la búsqueda por IP, nombre, MAC, fabricante, sistema operativo, servicio o estado. Ordena pulsando un encabezado. El botón **Elegir columnas** permite ocultar campos. La estrella marca favoritos del trabajo actual. **Reescanear selección** revisa solo las IP marcadas y abre un trabajo nuevo. Un trabajo nuevo reemplaza los resultados anteriores. Una consulta individual reemplaza la lectura de esa fila, incluso si falla.
+5. **Todas** incluye todas las IP examinadas y **Con respuesta** muestra las que respondieron a ICMP. Las 254 direcciones de host de un /24 caben en una página desplazable. El pie conserva el alcance confirmado y los totales del trabajo incluso si modificas el campo de entrada. Busca por IP, nombre, MAC, antivirus o estado. **Elegir columnas** permite mostrar también versión, servicios y hora en Rápido. La estrella marca favoritos del trabajo actual. **Reescanear selección** abre un trabajo nuevo con las IP marcadas. Un trabajo nuevo reemplaza los resultados anteriores. Una consulta individual reemplaza la lectura de esa fila, incluso si falla.
 6. **Pausar** y **Cancelar** afectan al descubrimiento y dejan terminar las sondas ya iniciadas. El inventario tiene una ventana de 45 s por equipo y no se reintenta automáticamente. Si una lectura local permanece bloqueada, espera a que termine antes de iniciar otra.
 
 ### Requisitos para un equipo remoto
@@ -72,7 +72,7 @@ Se conserva la última consulta de cada IP del trabajo en memoria. Si una nueva 
 
 | Estado | Qué se comprobó |
 |---|---|
-| Observada | Llegó una respuesta ICMP válida de la dirección. La MAC solo se muestra con un vecino alcanzable en el enlace directo. |
+| Respondió | Llegó una respuesta ICMP válida de la dirección. La MAC solo se muestra con un vecino alcanzable en el enlace directo. |
 | Sin respuesta | No se confirmó una respuesta del destino. Puede existir filtrado o un problema de conectividad. |
 | Error | Falló la comprobación o la ruta directa. Consulta el detalle. |
 | Sin verificar | El modo rápido no consulta software, servicios ni antivirus del destino. |
@@ -98,7 +98,7 @@ npm.cmd run tauri -- dev
 
 Para generar el instalador tras cerrar desarrollo ejecuta `npm.cmd run tauri -- build --bundles nsis -- --locked`. Los artefactos se generan en `target/release/` y `target/release/bundle/nsis/`. Las compilaciones locales carecen de firma institucional. No hay actualización automática.
 
-Para probar la presentación sin tráfico de descubrimiento ejecuta `npm.cmd run dev` y abre [el laboratorio local](http://127.0.0.1:1420/tests/lab.html). Selecciona la interfaz sintética e introduce `10.0.0.1-10.0.4.0` **solo en esa página**. Para el ejemplo de diez filas usa `10.0.0.1-10.0.0.10`, modo Completo y la estación sintética `10.0.0.5`. El nombre de prueba para la primera fila es `pc.lab.test`. Su adaptador de prueba no importa el cliente IPC. El build distribuye únicamente la entrada de producción.
+Para probar la presentación sin tráfico de descubrimiento ejecuta `npm.cmd run dev` y abre [el laboratorio local](http://127.0.0.1:1420/tests/lab.html). **Solo en esa página**, con la banda de datos sintéticos, usa `10.0.0.0/24` para reproducir 254 filas con 23 respuestas o `10.0.0.1-10.0.4.0` para 1024 filas. Para el ejemplo de diez filas usa `10.0.0.1-10.0.0.10`, modo Completo y la estación sintética `10.0.0.5`. El nombre de prueba para la primera fila es `pc.lab.test`. Su adaptador de prueba no importa el cliente IPC. El build distribuye únicamente la entrada de producción.
 
 ## Documentación
 

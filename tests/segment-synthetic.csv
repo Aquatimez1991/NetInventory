@@ -1,0 +1,4 @@
+Estado,Nombre,IP,Fabricante,Dirección MAC,SO,Productos registrados,Fecha,Fuente
+Activo,LAB-NORTE-01,192.168.8.10,Fabricante ficticio,02:00:00:00:00:0A,Windows de prueba,Antivirus Alfa|Antivirus Beta,2025-01-04T13:00:00Z,TI de laboratorio
+Activo,LAB-NORTE-02,192.168.8.11,"Marca, laboratorio",02:00:00:00:00:0B,,,,
+Activo,LAB-SUR-01,192.168.9.15,Laboratorio,02:00:00:00:00:0C,,,,

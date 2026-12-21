@@ -12,7 +12,27 @@ La vista usa dos listas independientes. **Escaneo** toma la última lectura de i
 
 El filtro compara con todas las IP del alcance confirmado, incluidas las pendientes tras una cancelación. El contador usa direcciones distintas. Una ficha sin IP queda fuera de ese filtro. Las fichas de fechas diferentes se mantienen separadas aunque compartan IP. Comprueba la identidad y la fecha antes de concluir que la observación sigue vigente. Los archivos no se incorporan a los informes de red.
 
-### Formato de intercambio
+## Revisar un segmento de un archivo
+
+En **Cobertura → Importadas**, escribe una IP privada, un CIDR alineado o un intervalo. Si llegaste desde **Ver en Cobertura**, el campo ya contiene el rango. Se cuentan direcciones distintas con ficha y, por separado, fichas con al menos un antivirus registrado. Estos totales corresponden al segmento completo. La búsqueda y el filtro de estado reducen las filas visibles. Un rango inválido deja la tabla vacía hasta corregirlo. Borrar el campo muestra el lote completo, incluidas las fichas sin IP.
+
+Una red /24 tiene 254 direcciones de host. Si solo hay dos IP con ficha, quedan 252 sin información en ese archivo. No se puede deducir cuántos equipos hay en servicio o cuántos carecen de antivirus. El filtro **Solo IP del alcance actual** usa las direcciones exactas aprobadas para el escaneo y suspende el filtro manual mientras esté marcado.
+
+### Tabla CSV o TSV
+
+En **Importar datos…**, selecciona una sola tabla con encabezados, hasta 1024 filas de datos y 8 MiB. Para probar el formato abre el [ejemplo de dos segmentos sintéticos](../tests/segment-synthetic.csv). En Excel puedes guardar una copia en CSV UTF-8. Los libros XLSX y las fotografías quedan fuera del lector. Se admiten coma, punto y coma o tabulador, UTF-8 y UTF-16 LE con marca de orden de bytes. Si el texto contiene el delimitador, enciérralo entre comillas dobles y duplica las comillas internas. Cada registro ocupa una sola línea.
+
+| Columna | Interpretación |
+|---|---|
+| IP | Obligatoria. Una IPv4 privada por fila, sin duplicados. |
+| Nombre o Equipo | Encabezado obligatorio. Si la celda está vacía se muestra una raya. |
+| Estado, Fabricante, Dirección MAC, SO | Opcionales. Figuran en el detalle como datos declarados por la tabla. |
+| Productos registrados | Opcional. Nombres de antivirus separados por `|`. Déjalo vacío si solo dispones de datos de red. |
+| Fuente y Fecha | Obligatorias al informar productos. Fecha UTC con segundos, por ejemplo `2025-01-04T13:00:00Z`. Se rechazan fechas futuras. |
+
+Las demás columnas se descartan. Revisa los encabezados antes de importar. Una tabla sin productos mantiene el antivirus sin datos suficientes. Una celda vacía no expresa un dictamen negativo. Los dictámenes completos de TI requieren el formato JSON v1. Si hay un error se conserva el lote anterior. El lector trata los campos como texto, sin ejecutar fórmulas ni usar las filas como destinos de red.
+
+### Formato de intercambio JSON
 
 Abre el [ejemplo sintético de siete observaciones](../tests/coverage-synthetic.json) para conocer la estructura. El ejemplo es material de prueba, ajeno a la distribución. Los JSON se codifican en UTF-8 y contienen exactamente dos propiedades, `format` igual a `netinventory.coverage/1` y `records`, una lista no vacía. Cada registro tiene nueve campos obligatorios.
 

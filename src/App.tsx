@@ -41,6 +41,7 @@ import {
 } from "./model";
 import { Results } from "./Results";
 import { Coverage } from "./Coverage";
+import { localAdapters, parseSegment, type Segment, targetLabel } from "./segment";
 import { ModePicker, InventoryDetail, modeHelp, TargetFields } from "./Inventory";
 import "./style.css";
 
@@ -208,18 +209,18 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
 function Help({ close }: { close: () => void }) {
   return (
     <Modal title="Guía rápida" close={close}>
-      <h3>1. Selecciona la interfaz</h3>
+      <h3>1. Escribe un segmento autorizado</h3>
       <p>
-        Solo se muestran interfaces activas con direcciones privadas. Usa una red propia o autorizada,
-        conectada directamente.
+        La opción Automática identifica la interfaz privada que contiene el rango. Si hay varias
+        coincidencias, elige una. Para revisar datos de otro segmento, usa Cobertura → Importadas.
       </p>
-      <h3>2. Define el alcance</h3>
+      <h3>2. Confirma el alcance</h3>
       <p>
-        Introduce una dirección, una red CIDR alineada o un intervalo. Separa varias entradas con comas.
-        Ejemplos de formato
+        Usa una IP, una red CIDR alineada o un intervalo conectado directamente. Un /24 incluye las 254
+        direcciones de host. Puedes abreviar el último octeto.
       </p>
       <pre>
-        192.168.1.8{"\n"}192.168.1.0/24{"\n"}192.168.1.10-192.168.1.30
+        192.168.1.8{"\n"}192.168.1.0/24{"\n"}192.168.1.1-254
       </pre>
       <p>
         Hasta 1024 IP únicas. Se excluyen red y difusión en CIDR salvo /31 y /32. Revisa la lista antes
@@ -269,6 +270,12 @@ function Review({
       <h3>
         {preview.interface.name} · {preview.interface.ip}/{preview.interface.prefix}
       </h3>
+      <p className="rangeReview">
+        <strong>{targetLabel(preview.targets)}</strong>
+        {" · "}
+        {preview.targets.length} IP para ICMP ·{" "}
+        {mode === "quick" ? "Sin inventario" : "Inventario de 1 equipo"}
+      </p>
       <p>El escaneo nuevo reemplaza la tabla actual, las lecturas y los favoritos.</p>
       <details>
         <summary>
@@ -486,7 +493,6 @@ export function App({ api }: { api: Gateway }) {
   const [recheck, setRecheck] = useState("");
   const [reading, setReading] = useState("");
   const [lastRead, setLastRead] = useState<{ ip: string; token: number } | null>(null);
-  const rescanSpec = useRef<string | null>(null);
   const planned = useRef<{ id: number; target: Target } | null>(null);
   const [view, setView] = useState<"network" | "local" | "coverage">("network");
   const local = view === "local";
@@ -497,6 +503,10 @@ export function App({ api }: { api: Gateway }) {
   const [interfaces, setInterfaces] = useState<Adapter[]>([]);
   const [selected, setSelected] = useState("");
   const [spec, setSpec] = useState("");
+  const [coverageRequest, setCoverageRequest] = useState<Segment | null>(null);
+  const segment = parseSegment(spec);
+  const candidates = typeof segment === "string" ? [] : localAdapters(interfaces, segment);
+  const automatic = candidates.length === 1 ? candidates[0] : undefined;
   const [error, setError] = useState("");
   const [preview, setPreview] = useState<Preview | null>(null);
   const [scan, setScan] = useState<Scan | null>(null);
@@ -504,6 +514,7 @@ export function App({ api }: { api: Gateway }) {
   const [busy, setBusy] = useState(false);
   const revision = useRef(0);
   const [loading, setLoading] = useState(true);
+  const outside = typeof segment !== "string" && !loading && !candidates.length;
   const snapshot = scan?.snapshot;
   const running = active(snapshot);
   const disabled = running || busy;
@@ -606,31 +617,27 @@ export function App({ api }: { api: Gateway }) {
     }
   }
   function review() {
-    const nic = interfaces[Number(selected)];
-    if (selected === "" || !nic) {
-      setError("Selecciona una interfaz de red.");
+    if (typeof segment === "string") {
+      setError(segment);
       return;
     }
-    if (!spec.trim()) {
-      setError("Introduce una IPv4, un CIDR o un intervalo.");
+    if (outside) return;
+    const nic = selected === "" ? automatic : interfaces[Number(selected)];
+    if (!nic || !candidates.includes(nic)) {
+      setError(
+        nic
+          ? "El rango no pertenece a la interfaz elegida. Cambia a Automática o elige otra interfaz."
+          : "Hay varias interfaces para este segmento. Elige la que quieres utilizar.",
+      );
       return;
     }
-    rescanSpec.current = null;
-    void perform(async () => setPreview(await api.preview(nic, spec.trim(), mode)));
+    void perform(async () => setPreview(await api.preview(nic, segment.spec, mode)));
   }
   function start(target: Target | null) {
     if (!preview) return;
     void perform(async () => {
       try {
         const next = await api.start(preview.id, true);
-        if (rescanSpec.current) {
-          setSpec(rescanSpec.current);
-          const idx = interfaces.findIndex(
-            (n) => n.index === preview.interface.index && n.ip === preview.interface.ip,
-          );
-          setSelected(idx >= 0 ? String(idx) : "");
-          rescanSpec.current = null;
-        }
         setLastRead(null);
         planned.current = target ? { id: preview.id, target } : null;
         setScan({ preview, snapshot: next });
@@ -790,7 +797,7 @@ export function App({ api }: { api: Gateway }) {
           />
         </div>
         <div hidden={view !== "coverage"} className="coveragePage">
-          <Coverage scan={view === "coverage" ? scan : null} />
+          <Coverage scan={view === "coverage" ? scan : null} request={coverageRequest} />
         </div>
         <div hidden={!network} className="scanPage">
           <section className="setup" aria-label="Configuración de escaneo">
@@ -804,7 +811,7 @@ export function App({ api }: { api: Gateway }) {
                 type="submit"
                 className="scanButton"
                 title="Revisar alcance antes de escanear"
-                disabled={disabled || loading}
+                disabled={disabled || loading || outside}
               >
                 <Play fill="currentColor" /> Escanear
               </button>
@@ -812,9 +819,9 @@ export function App({ api }: { api: Gateway }) {
                 <span>Rango IPv4</span>
                 <input
                   id="scope"
-                  placeholder="IP, CIDR o intervalo de direcciones"
+                  placeholder="192.168.1.0/24 o 192.168.1.1-254"
                   autoComplete="off"
-                  maxLength={16384}
+                  maxLength={256}
                   spellCheck={false}
                   disabled={disabled}
                   value={spec}
@@ -830,8 +837,11 @@ export function App({ api }: { api: Gateway }) {
                 title="Usar la subred de la interfaz elegida (hasta 1024 IP)"
                 disabled={disabled || loading}
                 onClick={() => {
-                  const nic = interfaces[Number(selected)];
-                  if (!selected || !nic) {
+                  const nic =
+                    selected !== ""
+                      ? interfaces[Number(selected)]
+                      : (automatic ?? (interfaces.length === 1 ? interfaces[0] : undefined));
+                  if (!nic) {
                     setError("Primero selecciona la interfaz cuya subred quieres usar.");
                     return;
                   }
@@ -851,13 +861,16 @@ export function App({ api }: { api: Gateway }) {
                   <Network />
                   <select
                     id="nic"
-                    title={selected ? interfaces[Number(selected)]?.name : "Interfaz de red"}
+                    title={
+                      selected
+                        ? interfaces[Number(selected)]?.name
+                        : "Identificar la interfaz local a partir del rango"
+                    }
                     aria-label="Interfaz de red"
                     value={selected}
                     disabled={disabled || loading}
                     onChange={(e) => {
                       setSelected(e.target.value);
-                      setSpec("");
                       setError("");
                     }}
                   >
@@ -865,7 +878,9 @@ export function App({ api }: { api: Gateway }) {
                       {loading
                         ? "Cargando…"
                         : interfaces.length
-                          ? "Selecciona una interfaz"
+                          ? automatic
+                            ? `Automática · ${automatic.name} · ${automatic.ip}`
+                            : "Automática según el rango"
                           : "Sin interfaces privadas"}
                     </option>
                     {interfaces.map((nic, i) => (
@@ -887,11 +902,35 @@ export function App({ api }: { api: Gateway }) {
                 </button>
               </div>
             </form>
+            {outside && (
+              <div className="outside" aria-live="polite">
+                <TriangleAlert />
+                <span>
+                  El rango queda fuera de las subredes conectadas. Puedes revisar sus registros sin
+                  iniciar un escaneo.
+                </span>
+                <button
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => {
+                    setCoverageRequest(segment);
+                    setView("coverage");
+                    setError("");
+                  }}
+                >
+                  Ver en Cobertura
+                </button>
+              </div>
+            )}
             <div className="modeBar">
               <span>Modo</span>
               <ModePicker value={mode} change={setMode} disabled={disabled} />
               <span className="modeNote">
-                {reading ? `Consultando ${reading} · sesión de Windows · hasta 45 s` : modeHelp[mode]}
+                {reading
+                  ? `Consultando ${reading} · sesión de Windows · hasta 45 s`
+                  : mode === "quick"
+                    ? modeHelp.quick
+                    : `Red en todo el rango · Inventario de un equipo. ${modeHelp[mode]}`}
               </span>
             </div>
             {running && snapshot && (
@@ -937,7 +976,6 @@ export function App({ api }: { api: Gateway }) {
             lastRead={lastRead}
             reviewSelected={(ips) => {
               if (!scan || !ips.length) return;
-              rescanSpec.current = ips.join(",");
               void perform(async () =>
                 setPreview(await api.preview(scan.preview.interface, ips.join(","), mode)),
               );
@@ -969,7 +1007,7 @@ export function App({ api }: { api: Gateway }) {
               </b>
             </span>
             <span>
-              Observadas <b>{observed}</b>
+              Con respuesta <b>{observed}</b>
             </span>
             <span>
               Sin respuesta <b>{done - observed - errors}</b>
@@ -986,7 +1024,7 @@ export function App({ api }: { api: Gateway }) {
             </span>
           </>
         )}
-        <span className="version">v0.3.0</span>
+        <span className="version">v0.4.0</span>
       </footer>
       {recheck && scan && (
         <Recheck

@@ -1,3 +1,5 @@
+import { numeric } from "./segment.ts";
+
 export interface Network {
   index: number;
   ip: string;
@@ -99,7 +101,7 @@ export interface Gateway {
 }
 export const labels = {
   all: "Todas",
-  observed: "Observadas",
+  observed: "Con respuesta",
   noResponse: "Sin respuesta",
   error: "Errores de red",
   checked: "Con consulta",
@@ -123,6 +125,7 @@ export type Sort =
   | "os"
   | "manufacturer"
   | "verification"
+  | "antivirus"
   | "service"
   | "version"
   | "cortex";
@@ -139,32 +142,64 @@ export function totals(rows: Row[]) {
   for (const row of rows) counts[row.result.state]++;
   return counts;
 }
-function numeric(ip: string) {
-  return ip.split(".").reduce((n, b) => n * 256 + Number(b), 0);
+export function inventoryTotals(rows: Row[]) {
+  const counts = { complete: 0, partial: 0, failed: 0, pending: 0, unchecked: 0 };
+  for (const row of rows) {
+    const state = row.diagnostic?.report.inventory;
+    if (row.pending) counts.pending++;
+    else if (row.issue) counts.failed++;
+    else if (state === "success") counts.complete++;
+    else if (state === "partial") counts.partial++;
+    else if (state && state !== "notAttempted") counts.failed++;
+    else counts.unchecked++;
+  }
+  return counts;
+}
+export function antivirusReading(row: Row) {
+  const av =
+    row.pending || row.issue ? undefined : row.diagnostic?.report.sources?.find((s) => s.antivirus);
+  const products =
+    av && (av.status === "success" || av.status === "partial")
+      ? [...new Set(av.detail.map((p) => p.trim()).filter(Boolean))]
+      : [];
+  return { status: av?.status ?? "notAttempted", products };
 }
 export function hasEvidence(row: Row) {
   const r = row.diagnostic?.report;
   return !!r && (r.products.length > 0 || r.serviceStates.length > 0);
 }
-export function matches(row: Row, filter: Filter) {
+export function matches(row: Row, filter: Filter): boolean {
   switch (filter) {
     case "all":
       return true;
     case "checked":
-      return !!row.diagnostic;
+      return (
+        !row.pending &&
+        (!!row.issue || (!!row.diagnostic && row.diagnostic.report.inventory !== "notAttempted"))
+      );
     case "incomplete":
       return !!row.issue || (!!row.diagnostic && row.diagnostic.report.inventory !== "success");
     case "indications":
       return hasEvidence(row);
     case "unchecked":
-      return !row.diagnostic && !row.pending && !row.issue;
+      return !row.pending && !matches(row, "checked");
     default:
       return row.result.state === filter;
   }
 }
 export function fields(row: Row) {
   const r = row.diagnostic?.report;
+  const av = antivirusReading(row);
   return {
+    antivirus: av.products.length
+      ? av.products.join(", ") + (av.status === "partial" ? " · parcial" : "")
+      : av.status === "success"
+        ? "Sin registros"
+        : row.pending
+          ? "Consultando…"
+          : row.issue || r
+            ? "Sin datos"
+            : "Sin consultar",
     name: r?.name || row.hint || "",
     os: r?.os || "",
     manufacturer: r?.manufacturer || "",

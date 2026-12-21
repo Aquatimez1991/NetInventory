@@ -198,7 +198,7 @@ fn render_both_formats_from_same_summary() {
             );
         }
         if std::env::var_os("NETINVENTORY_WRITE_SAMPLES").is_some() {
-            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../output/reports/0.3.0");
+            let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../output/reports/0.4.0");
             std::fs::create_dir_all(&dir).unwrap();
             let kind = if edition == Edition::Executive {
                 "Ejecutivo"

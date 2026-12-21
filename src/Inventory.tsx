@@ -12,7 +12,7 @@ import {
 } from "./model";
 
 export const modeHelp = {
-  quick: "Respuesta ICMP, nombre disponible en caché, MAC y latencia. Sin inventario de Windows.",
+  quick: "ICMP en todo el rango. Nombre y MAC si están en caché. Sin inventario de Windows.",
   security:
     "Windows, indicios de Cortex XDR, versiones, servicios asociados por nombre y antivirus registrados.",
   full: "Incluye Seguridad, hardware, programas, servicios de Windows y actualizaciones registradas.",
@@ -86,8 +86,8 @@ export function TargetFields({
             </select>
           </label>
           <p>
-            El descubrimiento cubre todas las IP. Se leerá el inventario del equipo elegido con tu
-            sesión de Windows. Para revisar varias fichas de una red mixta, abre «Cobertura».
+            El descubrimiento cubre todas las IP. Se leerá el inventario del equipo elegido con tu sesión
+            de Windows. Para revisar varias fichas de una red mixta, abre «Cobertura».
           </p>
         </>
       ) : null}
@@ -112,9 +112,10 @@ export function TargetFields({
               />
             </label>
             <p>
-              Usa el nombre confirmado por TI. Debe pertenecer al dominio de esta estación y resolver
-              únicamente a la IP elegida. Requiere WinRM y Kerberos. Fuera del dominio, usa una ficha
-              local de «Este equipo» o un inventario autorizado de TI.
+              Escribe el nombre del equipo seguido del dominio. El dominio por sí solo no identifica al
+              equipo. Debe pertenecer al dominio de esta estación y resolver únicamente a la IP elegida.
+              Requiere WinRM y Kerberos. Fuera del dominio, usa una ficha local de «Este equipo» o un
+              inventario autorizado de TI.
             </p>
           </>
         ))}
@@ -164,8 +165,8 @@ export function InventoryDetail({ diagnostic }: { diagnostic: Diagnostic }) {
       )}
       {r.remote && r.inventory !== "success" && r.inventory !== "identityMismatch" && (
         <p>
-          Comprueba con TI la identidad, los permisos y la disponibilidad de las fuentes CIM. Las
-          lecturas omitidas aparecen en Evidencia.
+          La respuesta a ICMP y el acceso al inventario se comprueban por separado. Una lectura fallida
+          no indica ausencia de antivirus. Revisa el estado por fuente en Evidencia.
         </p>
       )}
       <fieldset className="sectionList" aria-label="Detalle del inventario">

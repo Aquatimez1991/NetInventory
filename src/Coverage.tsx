@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, Fragment } from "react";
+import { useMemo, useRef, useState, useEffect, Fragment } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -11,6 +11,8 @@ import {
   ArrowDown,
 } from "lucide-react";
 import { type Scan, timestamp } from "./model";
+import { readTable } from "./assetTable";
+import { parseSegment, contains, type Segment } from "./segment";
 import {
   avNames,
   cortexNames,
@@ -25,14 +27,14 @@ import {
 } from "./coverageModel";
 import "./coverage.css";
 
-const pageSize = 100;
+const pageSize = 256;
 const columns = {
   device: "Equipo",
   ip: "IP",
   cortex: "Cortex XDR",
   antivirus: "Antivirus",
   products: "Productos registrados",
-  at: "Fecha de inventario",
+  at: "Fecha de la fuente",
 };
 type Sort = keyof typeof columns;
 const collator = new Intl.Collator("es", { numeric: true, sensitivity: "base" });
@@ -59,10 +61,13 @@ function tone(row: CoverageRow, key: Sort) {
       ? "positive"
       : "unverified";
 }
-export function Coverage({ scan }: { scan: Scan | null }) {
+export function Coverage({ scan, request }: { scan: Scan | null; request: Segment | null }) {
   const [files, setFiles] = useState<CoverageRow[]>([]);
   const [external, setExternal] = useState(false);
   const [scope, setScope] = useState<number | null>(null);
+  const [range, setRange] = useState("");
+  const segment = useMemo(() => (range.trim() ? parseSegment(range) : null), [range]);
+  const invalid = typeof segment === "string";
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -78,7 +83,15 @@ export function Coverage({ scan }: { scan: Scan | null }) {
     [files, scan?.preview.targets],
   );
   const limited = external && scope !== null && scope === scan?.preview.id;
-  const rows = external ? (limited ? scoped.rows : files) : current;
+  const rows = useMemo(() => {
+    if (!external) return current;
+    if (limited) return scoped.rows;
+    if (!segment) return files;
+    if (typeof segment === "string") return [];
+    return files.filter((r) => contains(segment, r.ip));
+  }, [external, limited, current, scoped.rows, files, segment]);
+  const unique = new Set(rows.flatMap((r) => (r.ip ? [r.ip] : []))).size;
+  const withProduct = rows.filter((r) => r.antivirus === "registered").length;
   const shown = useMemo(
     () =>
       filterCoverage(rows, filter, query).sort((a, b) => {
@@ -104,12 +117,25 @@ export function Coverage({ scan }: { scan: Scan | null }) {
     setError("");
     move();
   }
+  useEffect(() => {
+    if (!request) return;
+    setExternal(true);
+    setScope(null);
+    setRange(request.label);
+    setFilter("all");
+    setQuery("");
+    setError("");
+    setDetail(null);
+    setPage(0);
+  }, [request]);
   async function load(batch: File[]) {
     if (!batch.length || loading) return;
     setLoading(true);
     setError("");
     try {
-      const parsed = await readBatch(batch);
+      const table = batch.some((file) => /\.(csv|tsv)$/i.test(file.name));
+      if (table && batch.length !== 1) throw new Error("Elige una sola tabla o un lote de fichas JSON.");
+      const parsed = table ? await readTable(batch[0]) : await readBatch(batch);
       setFiles(parsed);
       switchTo(true);
     } catch (err) {
@@ -126,15 +152,18 @@ export function Coverage({ scan }: { scan: Scan | null }) {
       <div className="coverageHeading">
         <div>
           <h1>Cobertura de Cortex y antivirus</h1>
-          <p>Consulta la evidencia por equipo sin iniciar conexiones.</p>
+          <p>
+            Revisa un segmento sin iniciar conexiones. Admite fichas JSON y tablas CSV o TSV con IP y
+            Nombre.
+          </p>
         </div>
         <input
           type="file"
           hidden
           ref={fileInput}
           multiple
-          accept=".json,application/json"
-          aria-label="Fichas JSON de cobertura"
+          accept=".json,.csv,.tsv,application/json,text/csv,text/tab-separated-values"
+          aria-label="Fichas JSON o tabla de equipos"
           onChange={(e) => {
             const batch = Array.from(e.target.files ?? []);
             e.target.value = "";
@@ -147,7 +176,7 @@ export function Coverage({ scan }: { scan: Scan | null }) {
           disabled={loading}
           onClick={() => fileInput.current?.click()}
         >
-          <FileUp /> {loading ? "Leyendo…" : files.length ? "Reemplazar lote…" : "Importar fichas…"}
+          <FileUp /> {loading ? "Leyendo…" : files.length ? "Reemplazar lote…" : "Importar datos…"}
         </button>
       </div>
       <div className="bar">
@@ -198,7 +227,7 @@ export function Coverage({ scan }: { scan: Scan | null }) {
         <Info />
         <span>
           {external
-            ? "Los resultados de TI son declaraciones del archivo, sin verificación independiente. Revisa la fuente y la fecha. El lote queda separado del informe de red."
+            ? "Datos declarados por el archivo. Revisa la fecha y la fuente. Una IP por sí sola no identifica al equipo. El informe de red queda separado."
             : "Security Center vacío no confirma ausencia. Los indicios de Cortex necesitan validación. Los dictámenes de TI se consultan en Importadas."}
         </span>
         {external && !!files.length && (
@@ -208,6 +237,7 @@ export function Coverage({ scan }: { scan: Scan | null }) {
             disabled={loading}
             onClick={() => {
               setFiles([]);
+              setRange("");
               switchTo(false);
             }}
           >
@@ -216,23 +246,54 @@ export function Coverage({ scan }: { scan: Scan | null }) {
           </button>
         )}
       </div>
-      {external && files.length > 0 && scan && (
-        <label className="scopeMatch">
-          <input
-            type="checkbox"
-            checked={limited}
-            onChange={(e) => {
-              setScope(e.target.checked ? scan.preview.id : null);
-              move();
-            }}
-          />
-          Solo IP del alcance actual · {scoped.count} de {scan.preview.targets.length} IP coinciden. La
-          coincidencia de IP no confirma la identidad del equipo.
-        </label>
+      {external && (
+        <div className="offlineScope">
+          <label className="rangeInput">
+            <span>Segmento</span>
+            <input
+              aria-label="Segmento de las fichas importadas"
+              type="search"
+              maxLength={256}
+              spellCheck={false}
+              placeholder="Todo el lote · IP, CIDR o intervalo"
+              autoComplete="off"
+              value={limited ? "Alcance confirmado" : range}
+              disabled={limited}
+              aria-invalid={invalid && !limited}
+              onChange={(e) => {
+                setRange(e.target.value);
+                move();
+              }}
+            />
+          </label>
+          {scan && files.length > 0 && (
+            <label className="scopeMatch">
+              <input
+                type="checkbox"
+                checked={limited}
+                onChange={(e) => {
+                  setScope(e.target.checked ? scan.preview.id : null);
+                  move();
+                }}
+              />
+              Solo IP del alcance actual
+            </label>
+          )}
+          <output>
+            {invalid && !limited
+              ? segment
+              : limited && scan
+                ? `${scoped.count} de ${scan.preview.targets.length} IP coinciden`
+                : segment && typeof segment !== "string"
+                  ? `${unique} de ${segment.last - segment.first + 1} IP con ficha`
+                  : `${unique} IP distintas`}
+            {rows.length > 0 && ` · Fichas con antivirus registrado ${withProduct}/${rows.length}`}
+          </output>
+        </div>
       )}
       <div
         className="coverageScroll"
-        key={[first, filter, sort, ascending, external, limited].join("-")}
+        key={[first, filter, sort, ascending, external, limited, range].join("-")}
       >
         <table aria-label="Evidencia de protección por equipo">
           <thead>
@@ -311,11 +372,15 @@ export function Coverage({ scan }: { scan: Scan | null }) {
             <span>
               {rows.length
                 ? "Sin coincidencias. Revisa el filtro o la búsqueda."
-                : limited
-                  ? "Ninguna ficha coincide con las IP del alcance actual."
-                  : external
-                    ? "Importa fichas JSON v1 de TI o de Este equipo. Puedes elegir varios archivos a la vez."
-                    : "Aún no hay IP examinadas. Puedes abrir un lote de TI o guardar fichas desde Este equipo."}
+                : external && invalid && !limited
+                  ? "Corrige el segmento para ver los registros."
+                  : limited
+                    ? "Ninguna ficha coincide con las IP del alcance actual."
+                    : external
+                      ? files.length
+                        ? "Ninguna IP del lote coincide con este segmento. Revisa el rango o limpia el campo."
+                        : "Importa fichas JSON v1 o una tabla de equipos. Una tabla de nombres e IP por sí sola no aporta evidencia de antivirus."
+                      : "Aún no hay IP examinadas. Puedes abrir un lote de TI o guardar fichas desde Este equipo."}
             </span>
           </div>
         )}

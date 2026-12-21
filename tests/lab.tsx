@@ -121,14 +121,16 @@ const api: Gateway = {
   saveCard: async () => {
     throw "Laboratorio · solicitud de ficha sin escritura.";
   },
-  list: async () => [nic],
+  list: async () => [nic, { name: "Adaptador de prueba", index: 2, ip: "172.16.0.3", prefix: 24 }],
   preview: async (_, spec, mode) => {
     const ips =
-      spec === "10.0.0.1-10.0.4.0"
-        ? rows.map((r) => r.ip)
-        : spec === "10.0.0.1-10.0.0.10"
-          ? rows.slice(0, 10).map((r) => r.ip)
-          : spec.split(",");
+      spec === "10.0.0.0/24" || spec === "10.0.0.1-10.0.0.254"
+        ? rows.slice(0, 254).map((r) => r.ip)
+        : spec === "10.0.0.1-10.0.4.0"
+          ? rows.map((r) => r.ip)
+          : spec === "10.0.0.1-10.0.0.10"
+            ? rows.slice(0, 10).map((r) => r.ip)
+            : spec.split(",");
     if (ips.some((ip) => !rows.some((r) => r.ip === ip)))
       throw "Para esta prueba usa 10.0.0.1-10.0.4.0 o una IP de ese intervalo.";
     pending = { interface: nic, mode, targets: ips, id: snapshot.id + 1 };
@@ -137,6 +139,13 @@ const api: Gateway = {
   start: async (id, approved) => {
     if (!approved) throw "Falta confirmación.";
     targets = rows.filter((row) => pending.targets.includes(row.ip));
+    if (targets.length === 254) {
+      targets = targets.map((row, i) => ({
+        ...row,
+        hint: i < 23 ? `LAB-${i + 1}` : null,
+        result: i < 23 ? { state: "observed", latency: i % 8, mac: null } : { state: "noResponse" },
+      }));
+    }
     snapshot = { id, sequence: 1, phase: "running", inFlight: 4, elapsedMs: 0, rows: [] };
     return snapshot;
   },

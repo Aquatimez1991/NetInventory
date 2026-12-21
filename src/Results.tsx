@@ -20,6 +20,7 @@ import { Fragment, useEffect, useRef, useMemo, useState } from "react";
 import {
   active,
   fields,
+  inventoryTotals,
   matches,
   modes,
   labels,
@@ -32,13 +33,14 @@ import {
   type Sort,
 } from "./model";
 import { InventoryDetail } from "./Inventory";
+import { targetLabel } from "./segment";
 
 function Device({ row }: { row: Row }) {
   const state = row.result.state;
   return (
     <span className={`device ${state}`}>
       {state === "observed" ? <Monitor /> : state === "error" ? <TriangleAlert /> : <MonitorOff />}
-      {state === "observed" ? "Observada" : state === "error" ? "Error" : "Sin respuesta"}
+      {state === "observed" ? "Respondió" : state === "error" ? "Error" : "Sin respuesta"}
     </span>
   );
 }
@@ -88,6 +90,7 @@ function Evidence({ row, scan }: { row: Row; scan: Scan }) {
 
 const columns = {
   name: "Nombre",
+  antivirus: "Antivirus",
   os: "Sistema operativo",
   mac: "MAC",
   manufacturer: "Fabricante",
@@ -99,7 +102,7 @@ const columns = {
   at: "Última consulta",
 };
 type Column = keyof typeof columns;
-const pageSize = 100;
+const pageSize = 256;
 const filters: Filter[] = [
   "all",
   "observed",
@@ -125,7 +128,9 @@ export function Results({
   reviewSelected: (ips: string[]) => void;
 }) {
   const [picker, setPicker] = useState(false);
-  const [hidden, hide] = useState(new Set<Column>());
+  const [hidden, hide] = useState(
+    () => new Set<Column>(scan && scan.preview.mode !== "quick" ? [] : ["version", "service", "at"]),
+  );
   function toggleColumn(key: Column) {
     const next = new Set(hidden);
     if (next.has(key)) next.delete(key);
@@ -148,6 +153,7 @@ export function Results({
     setSelection(next);
   }
   const rows = scan?.snapshot.rows ?? empty;
+  const inventory = useMemo(() => inventoryTotals(rows), [rows]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<Sort>("ip");
@@ -176,11 +182,15 @@ export function Results({
     handled.current = lastRead;
     const row = rows.find((r) => r.ip === lastRead.ip);
     if (!row) return;
-    const index = visible(rows, "all", "", sort, ascending).findIndex((r) => r.ip === lastRead.ip);
-    setPage(Math.floor(index / pageSize));
-    setFilter("all");
-    setQuery("");
-    setOnlyFavorites(false);
+    const index = list.findIndex((r) => r.ip === lastRead.ip);
+    if (index >= 0) setPage(Math.floor(index / pageSize));
+    else {
+      const fullIndex = visible(rows, "all", "", sort, ascending).findIndex((r) => r.ip === lastRead.ip);
+      setPage(Math.floor(fullIndex / pageSize));
+      setFilter("all");
+      setQuery("");
+      setOnlyFavorites(false);
+    }
     setDetail(lastRead.ip);
     const frame = requestAnimationFrame(() =>
       document
@@ -188,7 +198,7 @@ export function Results({
         ?.scrollIntoView({ block: "nearest", inline: "start" }),
     );
     return () => cancelAnimationFrame(frame);
-  }, [lastRead, rows, sort, ascending]);
+  }, [lastRead, rows, sort, ascending, list]);
   function reset() {
     setPage(0);
     setDetail("");
@@ -237,9 +247,23 @@ export function Results({
     <section className="results" aria-label="Resultados">
       <div className="bar">
         <div className="sheets">
-          <button type="button" aria-pressed={!onlyFavorites} onClick={() => changeList(false)}>
+          <button
+            type="button"
+            aria-pressed={!onlyFavorites && filter !== "observed"}
+            onClick={() => changeList(false)}
+          >
             <List />
-            Resultados ({rows.length})
+            Todas ({rows.length})
+          </button>
+          <button
+            type="button"
+            aria-pressed={!onlyFavorites && filter === "observed"}
+            onClick={() => {
+              changeList(false);
+              setFilter("observed");
+            }}
+          >
+            <Monitor /> Con respuesta ({rows.filter((r) => r.result.state === "observed").length})
           </button>
           <button
             type="button"
@@ -286,10 +310,10 @@ export function Results({
           <div className="control">
             <Search />
             <input
-              aria-label="IP, MAC, nombre, SO o estado"
+              aria-label="IP, MAC, nombre, SO, antivirus o estado"
               type="search"
               value={query}
-              placeholder="IP, MAC, nombre, SO o estado"
+              placeholder="IP, nombre, MAC o antivirus"
               onChange={(e) => {
                 setQuery(e.target.value);
                 reset();
@@ -357,6 +381,7 @@ export function Results({
               {column("ip", "IP")}
               <th scope="col">Inventario</th>
               {!hidden.has("name") && column("name", "Nombre")}
+              {!hidden.has("antivirus") && column("antivirus", "Antivirus")}
               {!hidden.has("os") && column("os", "SO")}
               {!hidden.has("mac") && <th scope="col">MAC</th>}
               {!hidden.has("manufacturer") && column("manufacturer", "Fabricante")}
@@ -422,6 +447,11 @@ export function Results({
                     {!hidden.has("name") && (
                       <td className="clip" title={values.name}>
                         {values.name || "—"}
+                      </td>
+                    )}
+                    {!hidden.has("antivirus") && (
+                      <td className="clip" title={values.antivirus}>
+                        {values.antivirus}
                       </td>
                     )}
                     {!hidden.has("os") && (
@@ -502,7 +532,7 @@ export function Results({
                   </tr>
                   {open && scan && (
                     <tr className="evidence">
-                      <td colSpan={15 - hidden.size}>
+                      <td colSpan={5 + Object.keys(columns).length - hidden.size}>
                         <Evidence row={row} scan={scan} />
                       </td>
                     </tr>
@@ -519,7 +549,7 @@ export function Results({
               {onlyFavorites && !favorites.size
                 ? "Usa la estrella de una fila para guardarla aquí durante este escaneo."
                 : !scan
-                  ? "Selecciona una interfaz e indica el rango IPv4. Al pulsar Escanear podrás revisar y confirmar el alcance."
+                  ? "Escribe un segmento privado conectado. Escanear abre la vista previa para confirmar las IP y la interfaz."
                   : !rows.length
                     ? active(scan.snapshot)
                       ? "Esperando respuestas…"
@@ -535,10 +565,11 @@ export function Results({
       {scan && (
         <div className="paging">
           <span className="origin">
-            {scan.preview.interface.name} · {scan.preview.interface.ip}/{scan.preview.interface.prefix} ·{" "}
-            {modes[scan.preview.mode]} · {scan.preview.targets.length}{" "}
-            {scan.preview.targets.length === 1 ? "IP confirmada" : "IP confirmadas"} ·{" "}
-            {rows.filter((r) => r.diagnostic).length} con consulta de inventario
+            <strong>{targetLabel(scan.preview.targets)}</strong> · {scan.preview.interface.name} ·{" "}
+            {modes[scan.preview.mode]} · Inventario
+            {" · "}Completas {inventory.complete} · Parciales {inventory.partial} · Fallidas{" "}
+            {inventory.failed} · Sin consultar {inventory.unchecked}
+            {inventory.pending > 0 && ` · ${inventory.pending} en curso`}
           </span>
           {pages > 1 && (
             <>

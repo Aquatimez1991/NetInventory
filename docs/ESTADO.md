@@ -1,4 +1,21 @@
-# Estado del desarrollo · 20/12/2026
+# Estado del desarrollo · 21/12/2026
+
+## 0.4.0 · Un segmento por revisión
+
+Incremento de interfaz, alcance y cobertura sobre 152a2af. Véanse [ADR-018](DECISIONES.md#adr-018--un-segmento-por-revisión-y-fuentes-de-inventario-separadas--21122026), [tabla del segmento](images/segmento-sintetico.png), [revisión de archivos](images/segmento-importado.png) y [formato de tabla](COBERTURA.md#tabla-csv-o-tsv). Todas las capturas y archivos de prueba del repositorio son sintéticos.
+
+- `src/App.tsx`, `segment.ts`, `Results.tsx`, `Inventory.tsx`, `model.ts` y estilos incorporan identificación de interfaz local cuando es inequívoca, intervalos abreviados, vista de las respuestas, tabla de 256 filas por página, productos registrados y desglose independiente de consultas. La confirmación y el pie distinguen una selección discontinua de un intervalo completo.
+- `src/Coverage.tsx`, `coverageModel.ts`, `assetTable.ts` y estilos añaden revisión de un segmento de un archivo sin iniciar escaneos. El lector comprueba límites, duplicados, campos y fechas. `tests/segment.test.mjs`, `tests/segment-synthetic.csv` y `tests/lab.tsx` cubren ejemplos aislados. Se actualizó la versión de los paquetes y el directorio opcional de muestras de informes.
+
+| Verificación en Windows x64 | Resultado |
+|---|---|
+| `npm.cmd run lint`, `npm.cmd test`, `npm.cmd run build` | Lint sin incidencias. 20 pruebas correctas. Compilación TypeScript y Vite satisfactoria. |
+| `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline --locked -- -D warnings`, `cargo test --workspace --offline --locked` | Formato y Clippy correctos. Pasaron 21 pruebas del motor y 9 del escritorio. Cargo avisó de que no podía normalizar la ruta del perfil dentro del entorno aislado. |
+| Playwright en Chrome con `tests/lab.html` | Pruebas en 1200 × 768 y 830 × 560. Se revisaron ambos temas, apertura con Enter, confirmación, 254 IP en una página, 23 respuestas, 231 sin respuesta, consulta individual simulada y filtro conservado. Un rango ajeno a las interfaces del laboratorio abrió Cobertura. CSV de dos segmentos, sustitución por JSON, cambio de rango y cotejo de alcance probados sin errores de consola en la sesión final. |
+| `npm.cmd run tauri -- build --bundles nsis -- --offline --locked` | Ejecutable y NSIS x64 generados. Vite de desarrollo emitió avisos de archivos ocupados al observar los artefactos de Rust durante el empaquetado. Se cerró el servidor. Con Windows UI Automation se verificaron arranque nativo con cero resultados, Informe deshabilitado, presencia de Cobertura y cierre normal. |
+| `7z t`, extracción, comparación binaria y `Get-AuthenticodeSignature` | Paquete íntegro, aviso de terceros idéntico y ejecutables equivalentes salvo el marcador de tres bytes UNK/NSS de Tauri. Ambos archivos de distribución carecen de firma y declaran 0.4.0. |
+
+Entrega local en `output/NetInventory-0.4.0-windows-x64/` con ambos binarios, `THIRD_PARTY.txt` y `SHA256SUMS.txt`. La versión anterior permanece separada. No se instaló el paquete ni se probaron redes reales. El laboratorio usa dobles para la red, Windows y las fuentes de seguridad. La validación nativa de importación y la aceptación en la entidad quedan pendientes. Se mantiene el escaneo activo directamente conectado y el inventario individual. La falta de respuesta, nombre o acceso no acredita ausencia de un producto. El siguiente paso de aceptación es contrastar un archivo de inventario anonimizado con su fuente y revisar la presentación del resultado en un puesto de prueba autorizado.
 
 ## 0.3.0 · Copia con firma de desarrollo
 
