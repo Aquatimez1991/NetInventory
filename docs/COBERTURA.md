@@ -2,6 +2,14 @@
 
 La vista usa dos listas independientes. **Escaneo** toma la última lectura de inventario de cada IP examinada. Si se repite una consulta y falla, se descarta la evidencia anterior. **Importadas** contiene observaciones de archivos elegidos por el operador. La aplicación no inicia autenticaciones al cambiar de pestaña, abrir un archivo o aplicar un filtro.
 
+### Consultar productos de varias estaciones
+
+En cada Windows autorizado, **Este equipo → Seguridad** permite elegir la dirección de la ficha antes de **Revisar este equipo** y **Guardar ficha JSON…**. En la estación del analista, usa **Cobertura → Importar datos…** y elige las fichas juntas. **Productos registrados** muestra los nombres disponibles. Puedes hacerlo después de un escaneo Rápido sin repetirlo. Las fichas locales son de seguridad incluso cuando la lectura local haya sido de tipo Completo.
+
+En Seguridad y Completo puedes adjuntar un lote al confirmar el rango. Cambiar el archivo exige confirmar otra vez. Solo se sustituye el lote al iniciar correctamente. El lote de Cobertura es compartido y al quitarlo también se retiran las referencias de la tabla de red. La columna **Ficha · Archivo** presenta las fichas que coinciden con una IP examinada. No usa nombres de archivo para autenticar equipos ni incorpora registros de archivo al recuento directo de Windows. Confirma la identidad y la vigencia en la fuente antes de decidir. Un CSV con solo IP y nombre no permite saber qué antivirus está instalado.
+
+![Datos ampliados de archivo independientes de la lectura directa en el laboratorio](images/ficha-segmento-041.png)
+
 ## Redes de dominio, grupos de trabajo y equipos sin conexión
 
 | Situación | Procedimiento disponible |
@@ -27,8 +35,9 @@ En **Importar datos…**, selecciona una sola tabla con encabezados, hasta 1024 
 | IP | Obligatoria. Una IPv4 privada por fila, sin duplicados. |
 | Nombre o Equipo | Encabezado obligatorio. Si la celda está vacía se muestra una raya. |
 | Estado, Fabricante, Dirección MAC, SO | Opcionales. Figuran en el detalle como datos declarados por la tabla. |
+| Modelo, Procesador, RAM, Discos, Programas, Servicios, Actualizaciones | Opcionales. Hasta 256 caracteres por campo. Se muestran en Cobertura y en las fichas del modo Completo. Ver [ejemplo sintético](../tests/inventory-segment-synthetic.csv). |
 | Productos registrados | Opcional. Nombres de antivirus separados por `|`. Déjalo vacío si solo dispones de datos de red. |
-| Fuente y Fecha | Obligatorias al informar productos. Fecha UTC con segundos, por ejemplo `2025-01-04T13:00:00Z`. Se rechazan fechas futuras. |
+| Fuente y Fecha | Obligatorias al informar productos o datos ampliados. Fecha UTC con segundos, por ejemplo `2025-01-04T13:00:00Z`. Se rechazan fechas futuras. |
 
 Las demás columnas se descartan. Revisa los encabezados antes de importar. Una tabla sin productos mantiene el antivirus sin datos suficientes. Una celda vacía no expresa un dictamen negativo. Los dictámenes completos de TI requieren el formato JSON v1. Si hay un error se conserva el lote anterior. El lector trata los campos como texto, sin ejecutar fórmulas ni usar las filas como destinos de red.
 

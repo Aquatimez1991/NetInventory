@@ -1,9 +1,8 @@
-import { useMemo, useRef, useState, useEffect, Fragment } from "react";
+import { useMemo, useState, useEffect, Fragment } from "react";
 import {
   ChevronDown,
   ChevronRight,
   ChevronLeft,
-  FileUp,
   Info,
   Search,
   X,
@@ -11,7 +10,8 @@ import {
   ArrowDown,
 } from "lucide-react";
 import { type Scan, timestamp } from "./model";
-import { readTable } from "./assetTable";
+import { readInventory } from "./assetTable";
+import { InventoryFileButton } from "./InventoryFileButton";
 import { parseSegment, contains, type Segment } from "./segment";
 import {
   avNames,
@@ -21,7 +21,6 @@ import {
   fromScan,
   matchesCoverage,
   scopeMatches,
-  readBatch,
   type CoverageFilter,
   type CoverageRow,
 } from "./coverageModel";
@@ -61,8 +60,17 @@ function tone(row: CoverageRow, key: Sort) {
       ? "positive"
       : "unverified";
 }
-export function Coverage({ scan, request }: { scan: Scan | null; request: Segment | null }) {
-  const [files, setFiles] = useState<CoverageRow[]>([]);
+export function Coverage({
+  scan,
+  request,
+  files,
+  setFiles,
+}: {
+  scan: Scan | null;
+  request: Segment | null;
+  files: CoverageRow[];
+  setFiles: (files: CoverageRow[]) => void;
+}) {
   const [external, setExternal] = useState(false);
   const [scope, setScope] = useState<number | null>(null);
   const [range, setRange] = useState("");
@@ -70,7 +78,6 @@ export function Coverage({ scan, request }: { scan: Scan | null; request: Segmen
   const invalid = typeof segment === "string";
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const fileInput = useRef<HTMLInputElement>(null);
   const [filter, setFilter] = useState<CoverageFilter>("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -133,9 +140,7 @@ export function Coverage({ scan, request }: { scan: Scan | null; request: Segmen
     setLoading(true);
     setError("");
     try {
-      const table = batch.some((file) => /\.(csv|tsv)$/i.test(file.name));
-      if (table && batch.length !== 1) throw new Error("Elige una sola tabla o un lote de fichas JSON.");
-      const parsed = table ? await readTable(batch[0]) : await readBatch(batch);
+      const parsed = await readInventory(batch);
       setFiles(parsed);
       switchTo(true);
     } catch (err) {
@@ -157,27 +162,12 @@ export function Coverage({ scan, request }: { scan: Scan | null; request: Segmen
             Nombre.
           </p>
         </div>
-        <input
-          type="file"
-          hidden
-          ref={fileInput}
-          multiple
-          accept=".json,.csv,.tsv,application/json,text/csv,text/tab-separated-values"
-          aria-label="Fichas JSON o tabla de equipos"
-          onChange={(e) => {
-            const batch = Array.from(e.target.files ?? []);
-            e.target.value = "";
-            void load(batch);
-          }}
-        />
-        <button
-          type="button"
-          className="primary"
+        <InventoryFileButton
+          primary
           disabled={loading}
-          onClick={() => fileInput.current?.click()}
-        >
-          <FileUp /> {loading ? "Leyendo…" : files.length ? "Reemplazar lote…" : "Importar datos…"}
-        </button>
+          label={loading ? "Leyendo…" : files.length ? "Reemplazar lote…" : "Importar datos…"}
+          pick={load}
+        />
       </div>
       <div className="bar">
         <div className="sheets">
@@ -350,6 +340,9 @@ export function Coverage({ scan, request }: { scan: Scan | null; request: Segmen
                           {r.device} · {r.source}
                         </strong>
                         <p>{r.evidence}</p>
+                        {r.extended?.map((line) => (
+                          <p key={line}>{line}</p>
+                        ))}
                         {external && (
                           <p>
                             {r.complete

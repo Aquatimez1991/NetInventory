@@ -953,6 +953,39 @@ dialog output {
   font-size: 12.5px;
   line-height: 1.42;
 }
+.fileActions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.fileActions output {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+}
+.fileEvidence {
+  border-left: 3px solid var(--blue);
+  margin: 4px 0 8px;
+  padding: 7px 12px;
+  background: var(--card);
+  max-height: 230px;
+  overflow: auto;
+}
+.fileEvidence > div {
+  margin-top: 5px;
+}
+.fileEvidence p {
+  color: var(--text);
+}
+.fileCell {
+  background: var(--soft);
+}
+.fileCell .link span {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .selection {
   background: var(--tint);
   padding: 4px 12px;

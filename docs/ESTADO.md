@@ -1,5 +1,18 @@
 # Estado del desarrollo · 21/12/2026
 
+## 0.4.1 · Rango completo en los tres modos
+
+Incremento sobre 435efd1. [ADR-019](DECISIONES.md#adr-019--separación-de-la-confirmación-del-segmento-y-la-lectura-de-windows--21122026), [confirmación de laboratorio](images/completo-rango-041.png) y [ejemplo de ficha](images/ficha-segmento-041.png).
+
+- `App.tsx`, `Inventory.tsx`, `model.ts`, `segment.ts`, `Results.tsx` y estilos separan la confirmación, el progreso, la lectura local y la consulta explícita de una fila. La notación abreviada que empieza en .0 y termina en .254 se ajusta a los hosts de la interfaz cuando ésta es /24.
+- `InventoryFileButton.tsx`, `Coverage.tsx`, `assetTable.ts` y `coverageModel.ts` comparten el lote, mantienen fichas múltiples y separan los detalles ampliados de las lecturas de seguridad. Se actualizaron versiones, documentación, pruebas y el directorio de muestras de informes.
+- `npm.cmd run lint`, `npm.cmd test` y `npm.cmd run build` pasaron con 26 pruebas. `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --offline --locked -- -D warnings` y `cargo test --workspace --offline --locked` pasaron con 30 pruebas. Cargo mostró el aviso previo sobre la ruta del perfil de usuario.
+- Playwright y Chrome con dobles verificaron Seguridad sin fichero, Completo con un CSV de cinco filas de las que cuatro coincidían, consentimiento reiniciado tras el cambio de archivo, 254 resultados, progreso, lectura local simulada, detalle ampliado, consulta individual separada y lote en Cobertura. No se observaron errores de consola al terminar la prueba.
+- `npm.cmd run tauri -- build --bundles nsis -- --offline --locked` produjo el portátil y el instalador x64 en Windows. Se probaron con `7z t`, extracción, cotejo de avisos y comparación del ejecutable salvo el marcador UNK/NSS de Tauri. `Get-AuthenticodeSignature` informa que no están firmados. Distribución local con huellas en `output/NetInventory-0.4.1-windows-x64/`.
+- El operador solicitó expresamente una prueba de conectividad en su Wi-Fi. En el ejecutable 0.4.1 se verificaron interfaz, máscara y lista antes del único inicio en Rápido. Se completó el /24 y se contrastó el filtro de respuestas. No se consultó el inventario de otros equipos. No se incluyen direcciones, nombres, archivos de red ni capturas reales en Git.
+
+Límites y siguiente validación. El descubrimiento activo sigue necesitando enlace directo. La lectura remota de Windows sigue siendo individual. La prueba de conectividad no acredita detección de antivirus ni validación de firmas. Falta contrastar fichas emitidas por estaciones Windows de referencia con los productos registrados localmente y validar importación nativa, instalación y firma institucional.
+
 ## 0.4.0 · Un segmento por revisión
 
 Incremento de interfaz, alcance y cobertura sobre 152a2af. Véanse [ADR-018](DECISIONES.md#adr-018--un-segmento-por-revisión-y-fuentes-de-inventario-separadas--21122026), [tabla del segmento](images/segmento-sintetico.png), [revisión de archivos](images/segmento-importado.png) y [formato de tabla](COBERTURA.md#tabla-csv-o-tsv). Todas las capturas y archivos de prueba del repositorio son sintéticos.

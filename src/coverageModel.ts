@@ -1,4 +1,4 @@
-import { sourceLabels, hasEvidence, antivirusReading, type Row } from "./model.ts";
+import { sourceLabels, hasEvidence, antivirusReading, type Row, type Preview } from "./model.ts";
 import { privateIp } from "./segment.ts";
 
 export const avNames = {
@@ -27,6 +27,21 @@ export interface CoverageRow {
   products: string[];
   evidence: string;
   complete: boolean;
+  extended?: string[];
+}
+
+// File entries are untrusted observations, never an identity or a Windows query target.
+export function fileReferences(preview: Preview, files: CoverageRow[]) {
+  const byAddress = new Map<string, CoverageRow[]>();
+  if (preview.mode === "quick" || !files.length) return byAddress;
+  const scope = new Set(preview.targets);
+  for (const row of files) {
+    if (!row.ip || !scope.has(row.ip)) continue;
+    const group = byAddress.get(row.ip) ?? [];
+    group.push(preview.mode === "full" ? row : { ...row, extended: undefined });
+    byAddress.set(row.ip, group);
+  }
+  return byAddress;
 }
 
 export function fromScan(row: Row): CoverageRow {

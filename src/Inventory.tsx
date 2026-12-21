@@ -18,6 +18,13 @@ export const modeHelp = {
   full: "Incluye Seguridad, hardware, programas, servicios de Windows y actualizaciones registradas.",
 };
 
+export const scanHelp = {
+  quick: modeHelp.quick,
+  security:
+    "Todo el rango · Fichas de seguridad disponibles y lectura local si esta estación está incluida.",
+  full: "Todo el rango · Fichas con seguridad, hardware y programas disponibles. Lectura local si corresponde.",
+};
+
 export function ModePicker({
   value,
   change,
@@ -38,7 +45,7 @@ export function ModePicker({
             key={key}
             type="button"
             disabled={disabled}
-            title={modeHelp[key]}
+            title={local ? modeHelp[key] : scanHelp[key]}
             aria-pressed={value === key}
             onClick={() => change(key)}
           >
@@ -50,20 +57,16 @@ export function ModePicker({
 }
 
 export function TargetFields({
-  ips,
   nic,
   mode,
   ip,
   host,
-  select,
   update,
 }: {
-  ips: string[];
   nic: string;
   mode: InventoryMode;
   ip: string;
   host: string;
-  select: (ip: string) => void;
   update: (host: string) => void;
 }) {
   return (
@@ -71,26 +74,6 @@ export function TargetFields({
       <p>
         <strong>{modes[mode]}</strong> · {modeHelp[mode]}
       </p>
-      {ips.length > 1 ? (
-        <>
-          <label className="format">
-            Equipo para inventario
-            <select value={ip} onChange={(e) => select(e.target.value)}>
-              <option value="">Elige una dirección</option>
-              {ips.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                  {value === nic ? " · Este equipo" : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p>
-            El descubrimiento cubre todas las IP. Se leerá el inventario del equipo elegido con tu sesión
-            de Windows. Para revisar varias fichas de una red mixta, abre «Cobertura».
-          </p>
-        </>
-      ) : null}
       {ip &&
         (ip === nic ? (
           <p>

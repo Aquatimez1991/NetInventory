@@ -64,6 +64,13 @@ export function contains(segment: Segment, ip: string | null) {
   return segment.first <= value && value <= segment.last;
 }
 
+// Only a known /24 makes the leading .0 unambiguously the network address.
+export function localSpec(segment: Segment, nic: Network) {
+  if (nic.prefix === 24 && segment.first % 256 === 0 && segment.last - segment.first === 254)
+    return `${segment.spec.split("-")[0]}/24`;
+  return segment.spec;
+}
+
 export function localAdapters(interfaces: Network[], segment: Segment) {
   return interfaces.filter((nic) => {
     const size = 2 ** (32 - nic.prefix);

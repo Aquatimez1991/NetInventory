@@ -1,0 +1,6 @@
+IP,Equipo,SO,Productos registrados,Modelo,Procesador,RAM,Discos,Programas,Servicios,Actualizaciones,Fecha,Fuente
+10.0.0.1,LAB-1,Windows de prueba,Antivirus Alfa,Estación A,CPU A,8 GB,128 GB,Editor de laboratorio,Servicio de laboratorio,Parche A,2025-01-04T13:00:00Z,TI sintético
+10.0.0.2,LAB-2,Windows de prueba,Antivirus Beta,Estación B,CPU B,16 GB,256 GB,Visor de laboratorio,Servicio de laboratorio,Parche B,2025-01-04T13:00:00Z,TI sintético
+10.0.0.23,LAB-23,Windows de prueba,,Estación C,CPU C,16 GB,128 GB,Visor de laboratorio,Servicio de laboratorio,Parche B,2025-01-04T13:00:00Z,TI sintético
+10.0.0.37,LAB-37,Windows de prueba,Antivirus Alfa,Estación D,CPU D,32 GB,512 GB,Editor de laboratorio,Servicio de laboratorio,Parche A,2025-01-04T13:00:00Z,TI sintético
+10.0.1.8,LAB-OTRO,Windows de prueba,Antivirus Gamma,Estación E,CPU E,32 GB,512 GB,Editor de laboratorio,Servicio de laboratorio,Parche A,2025-01-04T13:00:00Z,TI sintético

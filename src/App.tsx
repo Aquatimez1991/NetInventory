@@ -27,6 +27,8 @@ import {
   failure,
   phases,
   applyRead,
+  localReading,
+  modes,
   type Mode,
   type InventoryMode,
   type Target,
@@ -41,8 +43,11 @@ import {
 } from "./model";
 import { Results } from "./Results";
 import { Coverage } from "./Coverage";
-import { localAdapters, parseSegment, type Segment, targetLabel } from "./segment";
-import { ModePicker, InventoryDetail, modeHelp, TargetFields } from "./Inventory";
+import { fileReferences, type CoverageRow } from "./coverageModel";
+import { readInventory } from "./assetTable";
+import { InventoryFileButton } from "./InventoryFileButton";
+import { localAdapters, localSpec, parseSegment, type Segment, targetLabel } from "./segment";
+import { ModePicker, InventoryDetail, modeHelp, scanHelp, TargetFields } from "./Inventory";
 import "./style.css";
 
 export function Modal({
@@ -186,7 +191,8 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
         </select>
       </label>
       <p>
-        Se incluye todo el escaneo, sin aplicar los filtros de la tabla. Usa un nombre de archivo nuevo.
+        Se incluye todo el escaneo y las lecturas directas, sin filtros ni fichas de archivo. Usa un
+        nombre de archivo nuevo.
       </p>
       {error && (
         <div className="alert" role="alert">
@@ -232,12 +238,11 @@ function Help({ close }: { close: () => void }) {
         puede significar que se filtra ICMP. La MAC depende de la caché de vecinos.
       </p>
       <p>
-        Seguridad y Completo añaden la lectura de un equipo autorizado. Al escanear un rango, selecciona
-        la primera IP que deseas consultar. Usa «Consultar» en cada fila para revisar otros equipos sin
-        repetir ICMP. El equipo remoto requiere nombre de dominio y WinRM con Kerberos. «Este equipo» lee
-        la estación actual, incluso sin red. Las firmas de Cortex XDR están pendientes de validación. Haz
-        clic en la flecha de una fila para ver las fuentes. La estrella marca favoritos dentro del
-        escaneo actual. Al iniciar otro escaneo se sustituyen resultados y favoritos.
+        Seguridad y Completo muestran las fichas de archivo que coinciden con cada IP examinada. Completo
+        añade los datos ampliados disponibles. Si la estación está en el alcance, se lee localmente al
+        finalizar. Para una lectura directa de otro equipo, usa «Consultar…» en su fila. Solo esa
+        consulta requiere el nombre DNS del equipo y WinRM con Kerberos. Una coincidencia de IP no
+        confirma la identidad ni la protección del equipo.
       </p>
       <h3>4. Redes mixtas</h3>
       <p>
@@ -251,20 +256,38 @@ function Help({ close }: { close: () => void }) {
 
 function Review({
   preview,
+  files,
   confirm,
   close,
   busy,
 }: {
   preview: Preview;
-  confirm: (target: Target | null) => void;
+  files: CoverageRow[];
+  confirm: (replacement: CoverageRow[] | null) => void;
   close: () => void;
   busy: boolean;
 }) {
   const [checked, setChecked] = useState(false);
-  const [ip, setIp] = useState(preview.targets.length === 1 ? preview.targets[0] : "");
-  const [host, setHost] = useState("");
-  const mode = preview.mode;
-  const valid = mode === "quick" || !!(ip && (ip === preview.interface.ip || host.trim()));
+  const [replacement, setReplacement] = useState<CoverageRow[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const { mode, targets } = preview;
+  const local = localReading(preview);
+  const batch = replacement ?? files;
+  const matches = fileReferences(preview, batch).size;
+  const locked = busy || loading;
+  async function attach(input: File[]) {
+    setChecked(false);
+    setLoading(true);
+    setError("");
+    try {
+      setReplacement(await readInventory(input));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo leer el archivo.");
+    } finally {
+      setLoading(false);
+    }
+  }
   return (
     <Modal title="Confirmar alcance" close={close}>
       <h3>
@@ -273,10 +296,8 @@ function Review({
       <p className="rangeReview">
         <strong>{targetLabel(preview.targets)}</strong>
         {" · "}
-        {preview.targets.length} IP para ICMP ·{" "}
-        {mode === "quick" ? "Sin inventario" : "Inventario de 1 equipo"}
+        {targets.length} IP · {modes[mode]}
       </p>
-      <p>El escaneo nuevo reemplaza la tabla actual, las lecturas y los favoritos.</p>
       <details>
         <summary>
           {preview.targets.length}{" "}
@@ -285,36 +306,70 @@ function Review({
         <pre>{preview.targets.join("\n")}</pre>
       </details>
       <p>
-        ICMP, vecinos y nombres en caché. Hasta 8 consultas de red simultáneas, 25 inicios por segundo y
-        1 s de espera por IP.
+        Se comprueban todas las IP por ICMP. Hasta 8 consultas simultáneas, 25 inicios por segundo y 1 s
+        por IP. Se reemplazan la tabla, las lecturas y los favoritos.
       </p>
       {mode !== "quick" && (
-        <TargetFields
-          mode={mode}
-          ips={preview.targets}
-          ip={ip}
-          nic={preview.interface.ip}
-          host={host}
-          select={(value) => {
-            setChecked(false);
-            setHost("");
-            setIp(value);
-          }}
-          update={(value) => {
-            setChecked(false);
-            setHost(value);
-          }}
-        />
+        <section className="target" aria-label="Inventario del segmento">
+          <strong>Inventario del segmento</strong>
+          <p>
+            {mode === "full"
+              ? "Las fichas aportan antivirus, hardware y programas si la fuente los incluye."
+              : "Las fichas aportan los productos de seguridad registrados por la fuente."}{" "}
+            Las lecturas remotas de Windows se solicitan por fila.
+          </p>
+          {local && (
+            <p>
+              Al terminar se leerá esta estación ({local.ip}) en modo {modes[mode]} con tu sesión de
+              Windows.
+            </p>
+          )}
+          <div className="fileActions">
+            <InventoryFileButton
+              label={loading ? "Leyendo…" : batch.length ? "Cambiar archivo…" : "Añadir fichas…"}
+              disabled={locked}
+              pick={attach}
+            />
+            <output>
+              {batch.length
+                ? `${matches} de ${targets.length} IP con ficha`
+                : "Opcional · JSON, CSV o TSV"}
+            </output>
+          </div>
+          {replacement && <p>Al iniciar, este archivo reemplazará el lote de Cobertura.</p>}
+          {batch.length > 0 && !matches && (
+            <p className="caution">Ninguna IP del archivo coincide con este alcance.</p>
+          )}
+          {(replacement || error) && (
+            <button
+              className="link"
+              type="button"
+              disabled={locked}
+              onClick={() => {
+                setChecked(false);
+                setReplacement(null);
+                setError("");
+              }}
+            >
+              Descartar cambio
+            </button>
+          )}
+          {error && (
+            <div className="alert" role="alert">
+              {error}
+            </div>
+          )}
+        </section>
       )}
       <label className="approval">
         <input
           type="checkbox"
           checked={checked}
-          disabled={busy || !valid}
+          disabled={locked || !!error}
           onChange={(e) => setChecked(e.target.checked)}
         />
         Tengo autorización para consultar estas direcciones
-        {mode === "quick" ? "" : " y el inventario del equipo seleccionado"}.
+        {local ? " y leer el inventario de esta estación" : ""}.
       </label>
       <footer>
         <button type="button" disabled={busy} onClick={close}>
@@ -323,8 +378,8 @@ function Review({
         <button
           type="button"
           className="primary"
-          disabled={!valid || !checked || busy}
-          onClick={() => confirm(mode === "quick" ? null : { ip, host: host.trim(), mode })}
+          disabled={!checked || locked || !!error}
+          onClick={() => confirm(replacement)}
         >
           <Radar /> {busy ? "Iniciando…" : "Iniciar escaneo"}
         </button>
@@ -363,11 +418,9 @@ function Recheck({
       />
       <TargetFields
         mode={mode}
-        ips={[ip]}
         ip={ip}
         nic={nic}
         host={host}
-        select={() => {}}
         update={(value) => {
           setHost(value);
           setApproved(false);
@@ -498,6 +551,7 @@ export function App({ api }: { api: Gateway }) {
   const local = view === "local";
   const network = view === "network";
   const [saved, setSaved] = useState(false);
+  const [files, setFiles] = useState<CoverageRow[]>([]);
   const [help, setHelp] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [interfaces, setInterfaces] = useState<Adapter[]>([]);
@@ -521,7 +575,7 @@ export function App({ api }: { api: Gateway }) {
   const id = running ? snapshot?.id : undefined;
 
   const verify = useCallback(
-    async (job: number, target: Target) => {
+    async (job: number, target: Target, reveal = true) => {
       const { ip } = target;
       setReading(ip);
       setBusy(true);
@@ -535,7 +589,7 @@ export function App({ api }: { api: Gateway }) {
         setScan((old) => applyRead(old, job, ip, { issue }));
         setError(issue);
       } finally {
-        setLastRead({ ip, token: Date.now() });
+        if (reveal) setLastRead({ ip, token: Date.now() });
         setReading("");
         setBusy(false);
       }
@@ -546,7 +600,7 @@ export function App({ api }: { api: Gateway }) {
     const task = planned.current;
     if (!task || task.id !== snapshot?.id || active(snapshot)) return;
     planned.current = null;
-    if (snapshot.phase === "finished") void verify(task.id, task.target);
+    if (snapshot.phase === "finished") void verify(task.id, task.target, false);
   }, [snapshot, verify]);
 
   const refresh = useCallback(() => {
@@ -631,13 +685,15 @@ export function App({ api }: { api: Gateway }) {
       );
       return;
     }
-    void perform(async () => setPreview(await api.preview(nic, segment.spec, mode)));
+    void perform(async () => setPreview(await api.preview(nic, localSpec(segment, nic), mode)));
   }
-  function start(target: Target | null) {
+  function start(replacement: CoverageRow[] | null) {
     if (!preview) return;
     void perform(async () => {
       try {
         const next = await api.start(preview.id, true);
+        if (replacement) setFiles(replacement);
+        const target = localReading(preview);
         setLastRead(null);
         planned.current = target ? { id: preview.id, target } : null;
         setScan({ preview, snapshot: next });
@@ -797,7 +853,12 @@ export function App({ api }: { api: Gateway }) {
           />
         </div>
         <div hidden={view !== "coverage"} className="coveragePage">
-          <Coverage scan={view === "coverage" ? scan : null} request={coverageRequest} />
+          <Coverage
+            files={files}
+            setFiles={setFiles}
+            scan={view === "coverage" ? scan : null}
+            request={coverageRequest}
+          />
         </div>
         <div hidden={!network} className="scanPage">
           <section className="setup" aria-label="Configuración de escaneo">
@@ -926,11 +987,7 @@ export function App({ api }: { api: Gateway }) {
               <span>Modo</span>
               <ModePicker value={mode} change={setMode} disabled={disabled} />
               <span className="modeNote">
-                {reading
-                  ? `Consultando ${reading} · sesión de Windows · hasta 45 s`
-                  : mode === "quick"
-                    ? modeHelp.quick
-                    : `Red en todo el rango · Inventario de un equipo. ${modeHelp[mode]}`}
+                {reading ? `Consultando ${reading} · sesión de Windows · hasta 45 s` : scanHelp[mode]}
               </span>
             </div>
             {running && snapshot && (
@@ -938,7 +995,8 @@ export function App({ api }: { api: Gateway }) {
                 <strong>{phases[snapshot.phase]}</strong>
                 <progress max={total} value={done} />
                 <span>
-                  {done} de {total} · {snapshot.inFlight} en curso
+                  {total ? Math.floor((100 * done) / total) : 0} % · {done} de {total} ·{" "}
+                  {snapshot.inFlight} en curso
                 </span>
                 <button
                   type="button"
@@ -971,6 +1029,7 @@ export function App({ api }: { api: Gateway }) {
           <Results
             key={scan?.preview.id ?? 0}
             scan={scan}
+            files={files}
             disabled={disabled}
             verify={setRecheck}
             lastRead={lastRead}
@@ -1024,7 +1083,7 @@ export function App({ api }: { api: Gateway }) {
             </span>
           </>
         )}
-        <span className="version">v0.4.0</span>
+        <span className="version">v0.4.1</span>
       </footer>
       {recheck && scan && (
         <Recheck
@@ -1043,6 +1102,7 @@ export function App({ api }: { api: Gateway }) {
       {preview && (
         <Review
           preview={preview}
+          files={files}
           close={() => {
             if (!busy) setPreview(null);
           }}

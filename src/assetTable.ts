@@ -1,5 +1,15 @@
-import { type CoverageRow, validText } from "./coverageModel.ts";
+import { type CoverageRow, validText, readBatch } from "./coverageModel.ts";
 import { privateIp } from "./segment.ts";
+
+const extendedFields = new Map([
+  ["model", "Modelo"],
+  ["cpu", "Procesador"],
+  ["ram", "RAM"],
+  ["disks", "Discos"],
+  ["software", "Programas"],
+  ["services", "Servicios"],
+  ["patches", "Actualizaciones"],
+]);
 
 const headers = new Map([
   ["ip", "ip"],
@@ -25,6 +35,7 @@ const headers = new Map([
   ["fecha", "at"],
   ["fuente", "source"],
 ]);
+for (const [key, label] of extendedFields) headers.set(label.toLowerCase(), key);
 
 // One physical line per record. Do not evaluate spreadsheet expressions.
 function cells(line: string, separator: string, number: number) {
@@ -129,6 +140,11 @@ export function parseTable(text: string, now = Date.now()): CoverageRow[] {
     ]
       .filter(([, v]) => v)
       .map(([label, value]) => `${label} · ${value}`);
+    const extended = Array.from(extendedFields, ([key, label]) =>
+      get(key) ? `${label} · ${get(key)}` : "",
+    ).filter(Boolean);
+    if (extended.length && (!at || !get("source")))
+      throw error("El inventario ampliado requiere Fuente y Fecha UTC.");
     return {
       device: get("name") || "—",
       ip,
@@ -138,9 +154,16 @@ export function parseTable(text: string, now = Date.now()): CoverageRow[] {
       antivirus: products.length ? "registered" : "unknown",
       products,
       evidence: details.join(" · ") || "Sin detalles adicionales en la tabla.",
+      extended,
       complete: false,
     };
   });
+}
+
+export async function readInventory(files: File[]) {
+  const table = files.some((file) => /\.(csv|tsv)$/i.test(file.name));
+  if (table && files.length !== 1) throw new Error("Elige una sola tabla o un lote de fichas JSON.");
+  return table ? readTable(files[0]) : readBatch(files);
 }
 
 export async function readTable(file: File) {

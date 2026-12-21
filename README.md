@@ -1,8 +1,8 @@
-# NetInventory · 0.4.0 preliminar
+# NetInventory · 0.4.1 preliminar
 
 Aplicación local de Windows x64 para descubrir direcciones IPv4 en una red privada autorizada y consultar el inventario de un equipo de Windows con la sesión del operador. Al abrir solo lista las interfaces. No guarda contraseñas ni inicia escaneos.
 
-![Un segmento de laboratorio con 254 IP examinadas y 23 respuestas](docs/images/segmento-sintetico.png)
+![Confirmación de un segmento de laboratorio en Completo](docs/images/completo-rango-041.png)
 
 *Ejemplo de interfaz con datos sintéticos. Las lecturas remotas y las firmas de Cortex XDR siguen pendientes de contrastar en un laboratorio autorizado.*
 
@@ -19,9 +19,11 @@ Aplicación local de Windows x64 para descubrir direcciones IPv4 en una red priv
 
 ![Cobertura de una tabla sintética filtrada por segmento](docs/images/segmento-importado.png)
 
-El lote se conserva en memoria hasta reemplazarlo, quitarlo o cerrar la aplicación. Las importaciones no alteran la tabla de red ni el PDF o Word. Consulta los [criterios de autenticación y firma](docs/COBERTURA.md#firma-de-la-aplicación).
+El lote se conserva en memoria hasta reemplazarlo, quitarlo o cerrar la aplicación. En Seguridad y Completo, la columna **Ficha · Archivo** muestra referencias del lote actual por dirección. No modifica las lecturas directas ni los informes PDF o Word. Consulta los [criterios de autenticación y firma](docs/COBERTURA.md#firma-de-la-aplicación).
 
 ## Cómo obtener más información
+
+Los tres modos permiten confirmar el rango completo sin elegir un equipo ni escribir un nombre DNS. Todos comprueban la conectividad de las IP. Seguridad y Completo añaden la lectura de la estación actual si su IP está dentro del alcance y muestran fichas de archivo disponibles para las demás direcciones. Las lecturas directas de otros equipos se solicitan individualmente. Si solo dispones de respuestas de red, el antivirus remoto queda sin verificar.
 
 | Modo | Datos que intenta leer |
 |---|---|
@@ -34,8 +36,8 @@ Para revisar la estación actual sin escanear una red, abre **Este equipo**, eli
 ### Escaneo de red
 
 1. Escribe un segmento privado conectado directamente en **Rango IPv4**. Puedes indicar una IP, un CIDR alineado como `192.168.1.0/24` o un intervalo como `192.168.1.1-254`. La opción **Automática** identifica la interfaz que contiene el rango completo. Si hay varias coincidencias debes elegir una. Cambiar de interfaz conserva el texto. **Subred** rellena el campo. Si el segmento queda fuera de las subredes locales, **Ver en Cobertura** abre el filtro de archivos con el mismo rango. El escaneo activo sigue limitado al enlace directo.
-2. Elige el modo y pulsa **Escanear**. Revisa la lista exacta. En Seguridad y Completo, selecciona también el equipo cuyo inventario quieres leer. Solo confirma si tienes autorización para todo el alcance y las fuentes elegidas. Cada revisión es de un solo uso y dura dos minutos.
-3. En un rango, el descubrimiento cubre todas las IP. El inventario se consulta **equipo por equipo**. Al finalizar el descubrimiento se consulta el elegido en la confirmación. Si cancelas el descubrimiento se omite esa consulta. Para leer o volver a consultar otras filas sin repetir el descubrimiento, pulsa **Consultar…** o el nombre del modo en la columna **Inventario**. También funciona si hubo silencio ICMP.
+2. Elige el modo y pulsa **Escanear**. En una interfaz /24 el formato abreviado `.0-254` se interpreta como los 254 hosts del /24. Revisa la lista exacta. En Seguridad y Completo puedes **Añadir fichas…** de forma opcional antes de confirmar. Cada revisión es de un solo uso y dura dos minutos.
+3. Si el escaneo finaliza, Seguridad y Completo leen esta estación cuando está incluida y autorizada. La cancelación omite esa lectura. Para leer otras filas sin repetir el descubrimiento, pulsa **Consultar…** o el nombre del modo en la columna **Windows**. También funciona si hubo silencio ICMP. El botón de **Ficha · Archivo** abre los datos de esa fuente con su fecha. Si hay varias fichas para la IP se conservan por separado.
 4. Expande la fila con la flecha. En **General** aparecen la identidad y el sistema. En **Seguridad** verás candidatos y limitaciones. **Hardware**, **Software**, **Servicios** y **Actualizaciones** corresponden a Completo. **Evidencia** muestra la fecha y el estado por fuente. Los listados largos incluyen un buscador propio.
 5. **Todas** incluye todas las IP examinadas y **Con respuesta** muestra las que respondieron a ICMP. Las 254 direcciones de host de un /24 caben en una página desplazable. El pie conserva el alcance confirmado y los totales del trabajo incluso si modificas el campo de entrada. Busca por IP, nombre, MAC, antivirus o estado. **Elegir columnas** permite mostrar también versión, servicios y hora en Rápido. La estrella marca favoritos del trabajo actual. **Reescanear selección** abre un trabajo nuevo con las IP marcadas. Un trabajo nuevo reemplaza los resultados anteriores. Una consulta individual reemplaza la lectura de esa fila, incluso si falla.
 6. **Pausar** y **Cancelar** afectan al descubrimiento y dejan terminar las sondas ya iniciadas. El inventario tiene una ventana de 45 s por equipo y no se reintenta automáticamente. Si una lectura local permanece bloqueada, espera a que termine antes de iniciar otra.

@@ -1,4 +1,5 @@
 import { numeric } from "./segment.ts";
+import type { CoverageRow } from "./coverageModel.ts";
 
 export interface Network {
   index: number;
@@ -38,6 +39,12 @@ export interface Snapshot {
   rows: Row[];
 }
 export type Scan = { preview: Preview; snapshot: Snapshot };
+
+// The only follow-up allowed by segment confirmation is this workstation, when in scope.
+export function localReading(preview: Preview): Target | null {
+  const { mode, interface: nic, targets } = preview;
+  return mode !== "quick" && targets.includes(nic.ip) ? { ip: nic.ip, host: "", mode } : null;
+}
 export type Action = "pause" | "resume" | "cancel";
 export const sourceLabels = {
   success: "Lectura completa",
@@ -234,7 +241,14 @@ export function applyRead(
     },
   };
 }
-export function visible(rows: Row[], filter: Filter, query: string, sort: Sort, ascending: boolean) {
+export function visible(
+  rows: Row[],
+  filter: Filter,
+  query: string,
+  sort: Sort,
+  ascending: boolean,
+  references?: ReadonlyMap<string, CoverageRow[]>,
+) {
   const q = query.trim().toLowerCase();
   return rows
     .filter((row) => {
@@ -248,6 +262,9 @@ export function visible(rows: Row[], filter: Filter, query: string, sort: Sort, 
         ...Object.values(fields(row)),
         r?.model,
         ...(r?.products ?? []),
+        ...(references
+          ?.get(row.ip)
+          ?.flatMap((entry) => [entry.device, entry.source, ...entry.products]) ?? []),
       ].some((v) => v?.toLowerCase().includes(q));
     })
     .sort((a, b) => {

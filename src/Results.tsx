@@ -33,6 +33,7 @@ import {
   type Sort,
 } from "./model";
 import { InventoryDetail } from "./Inventory";
+import { fileReferences, avNames, cortexNames, type CoverageRow } from "./coverageModel";
 import { targetLabel } from "./segment";
 
 function Device({ row }: { row: Row }) {
@@ -44,7 +45,7 @@ function Device({ row }: { row: Row }) {
     </span>
   );
 }
-function Evidence({ row, scan }: { row: Row; scan: Scan }) {
+function Evidence({ row, scan, references }: { row: Row; scan: Scan; references?: CoverageRow[] }) {
   const result = row.result;
   return (
     <div className="rowDetail">
@@ -74,6 +75,27 @@ function Evidence({ row, scan }: { row: Row; scan: Scan }) {
           <dd>{row.hint || "Sin nombre disponible"}</dd>
         </div>
       </dl>
+      {references && (
+        <section className="fileEvidence" aria-label="Fichas de archivo por dirección">
+          <strong>Archivo · Coincidencia de IP, identidad sin verificar</strong>
+          {references.map((record) => (
+            <div key={JSON.stringify([record.ip, record.device, record.at, record.source])}>
+              <p>
+                <strong>{record.device}</strong> · {record.source} ·{" "}
+                {record.at ? timestamp(record.at) : "Sin fecha"}
+              </p>
+              <p>
+                Antivirus · {record.products.join(", ") || avNames[record.antivirus]} · Cortex XDR ·{" "}
+                {cortexNames[record.cortex]}
+              </p>
+              <p>{record.evidence}</p>
+              {record.extended?.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+            </div>
+          ))}
+        </section>
+      )}
       {row.diagnostic ? (
         <InventoryDetail diagnostic={row.diagnostic} />
       ) : (
@@ -81,7 +103,7 @@ function Evidence({ row, scan }: { row: Row; scan: Scan }) {
           {row.pending
             ? "Consultando Windows…"
             : (row.issue ??
-              "Sin inventario. Pulsa Consultar para comprobar Seguridad o Completo con tu sesión de Windows.")}
+              "Sin lectura directa de Windows. Usa Consultar para solicitarla con tu sesión.")}
         </p>
       )}
     </div>
@@ -116,12 +138,14 @@ const filters: Filter[] = [
 const empty: Row[] = [];
 export function Results({
   scan,
+  files,
   disabled,
   verify,
   lastRead,
   reviewSelected,
 }: {
   scan: Scan | null;
+  files: CoverageRow[];
   disabled: boolean;
   verify: (ip: string) => void;
   lastRead: { ip: string; token: number } | null;
@@ -153,6 +177,13 @@ export function Results({
     setSelection(next);
   }
   const rows = scan?.snapshot.rows ?? empty;
+  const preview = scan?.preview;
+  const references = useMemo(
+    () => (preview ? fileReferences(preview, files) : new Map<string, CoverageRow[]>()),
+    [preview, files],
+  );
+  const withFile = references.size > 0;
+  const matched = rows.filter((row) => references.has(row.ip)).length;
   const inventory = useMemo(() => inventoryTotals(rows), [rows]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -170,8 +201,8 @@ export function Results({
   );
   const counts = useMemo(() => totals(subset), [subset]);
   const list = useMemo(
-    () => visible(subset, filter, query, sort, ascending),
-    [subset, filter, query, sort, ascending],
+    () => visible(subset, filter, query, sort, ascending, references),
+    [subset, filter, query, sort, ascending, references],
   );
   const pages = Math.ceil(list.length / pageSize);
   const current = Math.max(0, Math.min(page, pages - 1));
@@ -379,9 +410,11 @@ export function Results({
               </th>
               <th scope="col">Red · ICMP</th>
               {column("ip", "IP")}
-              <th scope="col">Inventario</th>
+              {withFile && <th scope="col">Ficha · Archivo</th>}
+              <th scope="col">Windows</th>
               {!hidden.has("name") && column("name", "Nombre")}
-              {!hidden.has("antivirus") && column("antivirus", "Antivirus")}
+              {!hidden.has("antivirus") &&
+                column("antivirus", withFile ? "Antivirus · Directo" : "Antivirus")}
               {!hidden.has("os") && column("os", "SO")}
               {!hidden.has("mac") && <th scope="col">MAC</th>}
               {!hidden.has("manufacturer") && column("manufacturer", "Fabricante")}
@@ -399,6 +432,12 @@ export function Results({
           <tbody>
             {pageRows.map((row) => {
               const values = fields(row);
+              const records = references.get(row.ip);
+              const summary =
+                records &&
+                (records.length === 1
+                  ? [records[0].device, ...records[0].products].join(" · ")
+                  : `${records.length} fichas`);
               const open = detail === row.ip;
               const favorite = favorites.has(row.ip);
               return (
@@ -429,6 +468,24 @@ export function Results({
                       </button>
                     </td>
                     <td className="mono">{row.ip}</td>
+                    {withFile && (
+                      <td className="fileCell">
+                        {records ? (
+                          <button
+                            type="button"
+                            className="link"
+                            title={summary}
+                            aria-expanded={open}
+                            aria-label={`Ficha de archivo de ${row.ip}, ${summary}`}
+                            onClick={() => setDetail(open ? "" : row.ip)}
+                          >
+                            <span>{summary}</span>
+                          </button>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    )}
                     <td>
                       <button
                         type="button"
@@ -445,8 +502,13 @@ export function Results({
                       </button>
                     </td>
                     {!hidden.has("name") && (
-                      <td className="clip" title={values.name}>
-                        {values.name || "—"}
+                      <td className="clip" title={values.name || "Nombre sin confirmar"}>
+                        {values.name ||
+                          (row.result.state === "observed" ? (
+                            <span className="unverified">{row.ip}</span>
+                          ) : (
+                            "—"
+                          ))}
                       </td>
                     )}
                     {!hidden.has("antivirus") && (
@@ -532,8 +594,8 @@ export function Results({
                   </tr>
                   {open && scan && (
                     <tr className="evidence">
-                      <td colSpan={5 + Object.keys(columns).length - hidden.size}>
-                        <Evidence row={row} scan={scan} />
+                      <td colSpan={5 + Number(withFile) + Object.keys(columns).length - hidden.size}>
+                        <Evidence row={row} scan={scan} references={records} />
                       </td>
                     </tr>
                   )}
@@ -566,10 +628,14 @@ export function Results({
         <div className="paging">
           <span className="origin">
             <strong>{targetLabel(scan.preview.targets)}</strong> · {scan.preview.interface.name} ·{" "}
-            {modes[scan.preview.mode]} · Inventario
+            {modes[scan.preview.mode]} · Windows
             {" · "}Completas {inventory.complete} · Parciales {inventory.partial} · Fallidas{" "}
             {inventory.failed} · Sin consultar {inventory.unchecked}
             {inventory.pending > 0 && ` · ${inventory.pending} en curso`}
+            {scan.preview.mode !== "quick" &&
+              (files.length
+                ? ` · Archivo · ${matched} de ${rows.length} IP examinadas con ficha`
+                : " · Sin fichas de archivo")}
           </span>
           {pages > 1 && (
             <>
