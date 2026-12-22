@@ -250,6 +250,11 @@ function Help({ close }: { close: () => void }) {
         fichas autorizadas. Puedes buscar el nombre de un antivirus. Solo los archivos que declaran una
         verificación completa pueden indicar un producto no detectado por TI.
       </p>
+      <p>
+        En «Cobertura → Por sede», elige el escaneo o el lote importado y selecciona una red /24.
+        Las 254 direcciones posibles incluyen IP que podrían estar libres. El resumen distingue las IP
+        con evidencia de antivirus de las que quedan sin verificar.
+      </p>
     </Modal>
   );
 }
@@ -1083,7 +1088,7 @@ export function App({ api }: { api: Gateway }) {
             </span>
           </>
         )}
-        <span className="version">v0.4.1</span>
+        <span className="version">v0.4.2</span>
       </footer>
       {recheck && scan && (
         <Recheck

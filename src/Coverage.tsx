@@ -12,6 +12,7 @@ import {
 import { type Scan, timestamp } from "./model";
 import { readInventory } from "./assetTable";
 import { InventoryFileButton } from "./InventoryFileButton";
+import { SiteCoverage, type SiteSource } from "./SiteCoverage";
 import { parseSegment, contains, type Segment } from "./segment";
 import {
   avNames,
@@ -72,6 +73,8 @@ export function Coverage({
   setFiles: (files: CoverageRow[]) => void;
 }) {
   const [external, setExternal] = useState(false);
+  const [siteSource, setSiteSource] = useState<SiteSource | null>(null);
+  const [siteNames, setSiteNames] = useState<Record<string, string>>({});
   const [scope, setScope] = useState<number | null>(null);
   const [range, setRange] = useState("");
   const segment = useMemo(() => (range.trim() ? parseSegment(range) : null), [range]);
@@ -117,6 +120,7 @@ export function Coverage({
     setPage(index);
   }
   function switchTo(imports: boolean) {
+    setSiteSource(null);
     setExternal(imports);
     setScope(null);
     setFilter("all");
@@ -126,6 +130,7 @@ export function Coverage({
   }
   useEffect(() => {
     if (!request) return;
+    setSiteSource(null);
     setExternal(true);
     setScope(null);
     setRange(request.label);
@@ -142,7 +147,8 @@ export function Coverage({
     try {
       const parsed = await readInventory(batch);
       setFiles(parsed);
-      switchTo(true);
+      if (siteSource) setSiteSource("files");
+      else switchTo(true);
     } catch (err) {
       setError(
         (err instanceof Error ? err.message : "Error de importación.") +
@@ -152,8 +158,8 @@ export function Coverage({
       setLoading(false);
     }
   }
-  return (
-    <section className="coverage" aria-label="Cobertura de seguridad">
+  const header = (
+    <>
       <div className="coverageHeading">
         <div>
           <h1>Cobertura de Cortex y antivirus</h1>
@@ -171,48 +177,79 @@ export function Coverage({
       </div>
       <div className="bar">
         <div className="sheets">
-          <button type="button" aria-pressed={!external} onClick={() => switchTo(false)}>
+          <button type="button" aria-pressed={!siteSource && !external} onClick={() => switchTo(false)}>
             Escaneo ({current.length})
           </button>
-          <button type="button" aria-pressed={external} onClick={() => switchTo(true)}>
+          <button type="button" aria-pressed={!siteSource && external} onClick={() => switchTo(true)}>
             Importadas ({files.length})
           </button>
-        </div>
-        <div className="tools">
-          <select
-            aria-label="Filtrar cobertura"
-            value={filter}
-            onChange={(e) => {
-              setFilter(e.target.value as CoverageFilter);
-              move();
-            }}
+          <button
+            type="button"
+            aria-pressed={!!siteSource}
+            onClick={() =>
+              setSiteSource(siteSource ?? (files.length && (external || !scan) ? "files" : "scan"))
+            }
           >
-            {options.map((k) => (
-              <option key={k} value={k}>
-                {filters[k]} ({rows.filter((r) => matchesCoverage(r, k)).length})
-              </option>
-            ))}
-          </select>
-          <div className="control">
-            <Search />
-            <input
-              aria-label="Buscar equipo, IP, fuente o antivirus"
-              placeholder="Equipo, IP, fuente o antivirus"
-              type="search"
-              value={query}
+            Por sede
+          </button>
+        </div>
+        {!siteSource && (
+          <div className="tools">
+            <select
+              aria-label="Filtrar cobertura"
+              value={filter}
               onChange={(e) => {
-                setQuery(e.target.value);
+                setFilter(e.target.value as CoverageFilter);
                 move();
               }}
-            />
+            >
+              {options.map((k) => (
+                <option key={k} value={k}>
+                  {filters[k]} ({rows.filter((r) => matchesCoverage(r, k)).length})
+                </option>
+              ))}
+            </select>
+            <div className="control">
+              <Search />
+              <input
+                aria-label="Buscar equipo, IP, fuente o antivirus"
+                placeholder="Equipo, IP, fuente o antivirus"
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  move();
+                }}
+              />
+            </div>
           </div>
-        </div>
+        )}
       </div>
       {error && (
         <div role="alert" className="alert">
           {error}
         </div>
       )}
+    </>
+  );
+  if (siteSource) {
+    return (
+      <section className="coverage" aria-label="Cobertura de seguridad">
+        {header}
+        <SiteCoverage
+          scan={scan}
+          files={files}
+          source={siteSource}
+          setSource={setSiteSource}
+          names={siteNames}
+          rename={(cidr, name) => setSiteNames({ ...siteNames, [cidr]: name })}
+        />
+      </section>
+    );
+  }
+  return (
+    <section className="coverage" aria-label="Cobertura de seguridad">
+      {header}
       <div className="coverageNote">
         <Info />
         <span>

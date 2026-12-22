@@ -21,7 +21,7 @@
   margin-top: 3px;
 }
 .coverage .tools {
-  width: min(510px, 62%);
+  width: min(510px, 54%);
 }
 .coverage .tools select {
   width: 51%;
@@ -114,6 +114,124 @@
 }
 .coverageScroll .coverageDetail p {
   color: var(--text);
+}
+.siteView {
+  background: var(--card);
+  padding: 14px;
+  overflow: auto;
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.siteControls,
+.siteLegend,
+.siteRates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  max-width: 1000px;
+}
+.siteControls {
+  margin-bottom: 7px;
+}
+.siteControls label {
+  display: grid;
+  gap: 4px;
+  color: var(--text);
+  font-weight: 600;
+}
+.siteControls select,
+.siteControls input {
+  font-weight: 400;
+  color: var(--ink);
+  text-overflow: ellipsis;
+}
+.siteDashboard {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  max-width: 1000px;
+  overflow-wrap: anywhere;
+}
+.siteDashboard h2 {
+  margin-bottom: 4px;
+}
+.siteRates {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 14px 0;
+  padding: 12px;
+  background: var(--soft);
+  border-radius: 5px;
+  color: var(--text);
+}
+.siteRates dt {
+  color: var(--ink);
+  font-weight: 600;
+}
+.siteRates strong {
+  color: var(--blue);
+  font-size: 24px;
+  margin-right: 8px;
+}
+.siteBar {
+  display: block;
+  width: 100%;
+  height: 12px;
+  margin-top: 10px;
+  border-radius: 3px;
+}
+.siteLegend {
+  margin: 6px 0 12px;
+}
+.siteLegend div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.siteLegend dt {
+  color: inherit;
+}
+.siteLegend div::before {
+  content: "";
+  background: currentColor;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.siteLegend dd {
+  font-weight: 700;
+  margin: 0;
+  font-size: 16px;
+}
+.siteAbout {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  margin-top: 10px;
+}
+@media (max-height: 640px) {
+  .siteView {
+    padding-block: 8px;
+  }
+  .siteDashboard {
+    margin-top: 6px;
+    padding: 8px 12px;
+  }
+  .siteRates {
+    margin: 6px 0;
+    padding: 6px 10px;
+  }
+  .siteAbout {
+    padding-top: 5px;
+    margin-top: 4px;
+  }
+}
+@media (max-width: 710px) {
+  .siteControls,
+  .siteLegend,
+  .siteRates {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
 }
 @media (max-width: 930px) {
   .shell .top {
