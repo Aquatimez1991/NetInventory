@@ -1,4 +1,4 @@
-# NetInventory · 0.4.1 preliminar
+# NetInventory · 0.4.2 preliminar
 
 Aplicación local de Windows x64 para descubrir direcciones IPv4 en una red privada autorizada y consultar el inventario de un equipo de Windows con la sesión del operador. Al abrir solo lista las interfaces. No guarda contraseñas ni inicia escaneos.
 
@@ -8,7 +8,7 @@ Aplicación local de Windows x64 para descubrir direcciones IPv4 en una red priv
 
 ## Cobertura en redes mixtas
 
-**Cobertura → Escaneo** muestra las IP examinadas y el inventario disponible de cada fila, aun cuando el equipo no respondió a ICMP. Usa la flecha de cada fila para ver fuente y evidencia. La búsqueda acepta equipo, IP, fuente o producto. Un escaneo Rápido por sí solo deja las IP «Sin consultar». Se mantiene la consulta remota individual con sesión de Windows. Un grupo de trabajo no necesita dominio para la revisión local.
+**Cobertura → Escaneo** muestra las IP examinadas y el inventario disponible de cada fila (equipo, IP, estado de consulta, antivirus, productos registrados, Cortex XDR, producto de seguridad, versión, estado del servicio, fuente y fecha), aun cuando el equipo no respondió a ICMP. Usa la flecha de cada fila para ver fuente y evidencia detallada. La búsqueda acepta equipo, IP, estado de consulta, fuente, versión, servicio o producto. **Cobertura → Por sede** consolida métricas y registros por segmento `/24`, separando fallos de autenticación, permisos, tiempo agotado, incompatibilidad e identidad sin validar, y permite revisar las filas directas e importadas por separado sin abrir cada ficha. Un escaneo Rápido por sí solo deja las IP «Sin consultar». La consulta remota puede realizarse de forma individual o mediante **Consultar lote autorizado…** únicamente para pares IP → FQDN explícitos presentes en el lote importado de TI (deteniéndose ante un fallo de autenticación o falta de dominio, sin usar respuestas ICMP ni caché DNS como destino). Un grupo de trabajo no necesita dominio para la revisión local.
 
 **Cobertura → Importar datos** permite revisar hasta 1024 observaciones sin establecer conexiones con los equipos. Se admiten [fichas JSON de cobertura o una tabla CSV o TSV](docs/COBERTURA.md). En **Importadas**, escribe un rango en **Segmento** para revisar una sola sede. Puedes cambiar de segmento sobre el mismo lote.
 
@@ -50,6 +50,14 @@ La fuente de programas remotos es [Win32_InstalledWin32Program](https://learn.mi
 
 La acción de escaneo está limitada a 1024 IP únicas, ocho consultas en vuelo y 25 inicios por segundo por proceso. Se excluyen la dirección de red y la de difusión en CIDR hasta /30. Se incluyen los extremos en /31 y /32 si son válidos en la interfaz. No ejecutes varias instancias al mismo tiempo. Todavía no hay política institucional de segmentos aprobados ni historial persistente.
 
+### Compatibilidad por tipo de red
+
+| Entorno | Mecanismos compatibles hoy | Limitación / requisito TI |
+|---|---|---|
+| Equipo de dominio en subred directa | Sesión integrada Windows + WinRM/Kerberos con FQDN validado y `Win32_ComputerSystem` (individual o lote autorizado desde lista TI). | Requiere WinRM habilitado por TI, DNS interno único, SPN HTTP coherente y permisos de lectura. No sustituye `HKLM` remoto (Server requiere evaluación de `StdRegProv`). |
+| Grupo de trabajo / equipo aislado | Revisión local en **Este equipo** (WMI nativo + `HKLM` 32/64) y exportación de ficha JSON v1. | Sin consultas remotas directas en grupo de trabajo (no se usa NTLM por IP, `TrustedHosts` ni PsExec). |
+| Segmentos institucionales enrutados | Revisión de archivos importados (**Cobertura → Importadas** y **Por sede**). | Descubrimiento e inventario activo siguen limitados a subredes RFC1918 conectadas directamente; ver [ADR-022](docs/DECISIONES.md#adr-022--evaluación-de-segmentos-enrutados--21122026). |
+
 ## Informes en PDF y Word
 
 Al terminar o cancelar el escaneo, abre **Informe**. Si solo ejecutaste Rápido y quieres identificar los antivirus, primero pulsa **Consultar…** en las filas autorizadas y elige Seguridad o Completo. La revisión independiente de **Este equipo** queda fuera del trabajo. Exportar no inicia consultas.
@@ -58,8 +66,9 @@ Al terminar o cancelar el escaneo, abre **Informe**. Si solo ejecutaste Rápido 
 |---|---|
 | **Ejecutivo** | Un panel de una página con resultados de red, registros de antivirus, inventarios parciales, indicios de Cortex XDR y una acción recomendada. Omite IP y nombres. Es la opción inicial. |
 | **Ejecutivo con anexo técnico** | Conserva el panel y añade una tabla por IP examinada con nombre y sistema si se conocen, respuesta ICMP, modo, fecha UTC, estado de lectura, productos de Security Center e indicios de Cortex con versión y servicio cuando existen. Contiene identificadores internos. |
+| **CSV tabular UTF-8 (`.csv`)** | También accesible desde **Cobertura → Escaneo → Exportar CSV…**. Exporta todas las filas examinadas con estado de consulta, fuente, fecha UTC ISO-8601, antivirus, productos registrados, estado de Cortex, producto de seguridad, versión, servicio, regla y evidencia. Incluye BOM UTF-8, protección contra fórmulas y formato compatible con la reimportación. |
 
-Elige **PDF** o **Word editable (.docx)** y pulsa **Guardar como…** en una carpeta autorizada. Usa un nombre nuevo. La aplicación incluye el trabajo completo aunque tengas filtros o favoritos. El documento permanece tras cerrar NetInventory y su carpeta podría sincronizarse. No se exportan MAC, números de serie, credenciales ni el listado general de software. Word conserva los nombres Unicode. El PDF representa los caracteres fuera de su alfabeto mediante códigos entre corchetes.
+Elige **PDF**, **Word editable (.docx)** o **CSV tabular UTF-8 (.csv)** y pulsa **Guardar como…** en una carpeta autorizada. Usa un nombre nuevo. La aplicación incluye el trabajo completo aunque tengas filtros o favoritos. El documento permanece tras cerrar NetInventory y su carpeta podría sincronizarse. No se exportan MAC, números de serie, credenciales ni el listado general de software. Word conserva los nombres Unicode. El PDF representa los caracteres fuera de su alfabeto mediante códigos entre corchetes.
 
 El desglose de red usa las IP seleccionadas. La tasa de respuesta ICMP y el desglose de antivirus usan las examinadas. El texto principal indica cuántas IP con solicitud de inventario devolvieron al menos un antivirus. Si una dirección registra varios productos se cuenta una sola vez. Una IP puede corresponder a un equipo con varias direcciones. El panel no es una tasa de protección institucional.
 

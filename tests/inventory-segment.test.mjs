@@ -90,3 +90,26 @@ test("extended inventory requires a source and date and importing rejects mixed 
   );
   assert.equal(fileReferences(preview, await readInventory([json])).size, 6);
 });
+
+test("exported CSV priority columns round-trip safely and require provenance", () => {
+  const csv = [
+    "IP,Equipo,SO,Red ICMP,Estado consulta,Modo,Fuente,Antivirus,Productos registrados,Cortex XDR,Producto de seguridad,Versión,Estado del servicio,Fecha,Regla,Evidencia",
+    "10.0.0.1,PC-01.lab.test,Windows 11,Respondió (2 ms),Lectura completa,Seguridad,NetInventory · Windows remoto,Con producto,Microsoft Defender Antivirus,Con indicios,Cortex XDR Agent,8.4.0.100,En ejecución,2025-01-04T13:00:00Z,candidates-0.2.0,Prueba",
+    "10.0.0.2,PC-02.lab.test,,Sin respuesta,Acceso denegado,Seguridad,NetInventory · Windows remoto,Sin datos suficientes,,No concluyente,,,,2025-01-04T13:00:00Z,candidates-0.2.0,Sin acceso",
+  ].join("\n");
+  const rows = parseTable(csv);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].queryStatus, "Lectura completa");
+  assert.deepEqual(rows[0].products, ["Microsoft Defender Antivirus"]);
+  assert.deepEqual(rows[0].securityProducts, ["Cortex XDR Agent"]);
+  assert.deepEqual(rows[0].versions, ["8.4.0.100"]);
+  assert.deepEqual(rows[0].serviceStates, ["En ejecución"]);
+  assert.equal(rows[0].complete, false);
+  assert.equal(rows[0].cortex, "unknown");
+  assert.equal(rows[1].queryStatus, "Acceso denegado");
+  assert.equal(rows[1].antivirus, "unknown");
+  assert.throws(
+    () => parseTable("IP,Equipo,Versión\n10.0.0.1,LAB,8.4.0"),
+    /Fuente/,
+  );
+});

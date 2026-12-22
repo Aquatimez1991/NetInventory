@@ -32,6 +32,16 @@ const headers = new Map([
   ["os", "os"],
   ["productos registrados", "products"],
   ["antivirus registrados", "products"],
+  ["producto de seguridad", "securityProducts"],
+  ["security product", "securityProducts"],
+  ["versión", "versions"],
+  ["version", "versions"],
+  ["estado del servicio", "serviceStates"],
+  ["estado servicio", "serviceStates"],
+  ["service state", "serviceStates"],
+  ["estado consulta", "queryStatus"],
+  ["estado de consulta", "queryStatus"],
+  ["query status", "queryStatus"],
   ["fecha", "at"],
   ["fuente", "source"],
 ]);
@@ -140,6 +150,25 @@ export function parseTable(text: string, now = Date.now()): CoverageRow[] {
     ]
       .filter(([, v]) => v)
       .map(([label, value]) => `${label} · ${value}`);
+    const splitPipe = (value: string) =>
+      value
+        ? [
+            ...new Set(
+              value
+                .split("|")
+                .map((item) => item.trim())
+                .filter(Boolean),
+            ),
+          ]
+        : [];
+    const securityProducts = splitPipe(get("securityProducts"));
+    const versions = splitPipe(get("versions"));
+    const serviceStates = splitPipe(get("serviceStates"));
+    const queryStatus = get("queryStatus");
+    if ((securityProducts.length || versions.length || serviceStates.length) && (!at || !get("source")))
+      throw error(
+        "Los datos de producto de seguridad, versión o servicio requieren Fuente y Fecha UTC.",
+      );
     const extended = Array.from(extendedFields, ([key, label]) =>
       get(key) ? `${label} · ${get(key)}` : "",
     ).filter(Boolean);
@@ -156,6 +185,10 @@ export function parseTable(text: string, now = Date.now()): CoverageRow[] {
       evidence: details.join(" · ") || "Sin detalles adicionales en la tabla.",
       extended,
       complete: false,
+      queryStatus: queryStatus || "Declarado por archivo",
+      securityProducts,
+      versions,
+      serviceStates,
     };
   });
 }

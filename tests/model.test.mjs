@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { accept, applyRead, fields, subnet, active, duration, totals, visible } from "../src/model.ts";
+import {
+  accept,
+  applyRead,
+  eligibleBatchTargets,
+  fields,
+  isFqdnCandidate,
+  subnet,
+  active,
+  duration,
+  totals,
+  visible,
+} from "../src/model.ts";
 
 const rows = Array.from({ length: 1024 }, (_, n) => ({
   ip: `10.0.${Math.floor(n / 256)}.${n % 256}`,
@@ -80,4 +91,60 @@ test("DNS hints can be searched but never imply inventory", () => {
   assert.equal(visible(hints, "unchecked", "lab", "name", true)[0].hint, "LAB-2");
   assert.equal(visible(hints, "checked", "", "name", false).length, 0);
   assert.equal(fields(hints[0]).verification, "Sin consultar");
+});
+test("authorized batch targets come only from unambiguous FQDN file entries, never hints or ICMP", () => {
+  assert.equal(isFqdnCandidate("pc-01.lab.test"), true);
+  for (const bad of ["pc-01", "localhost.lab.test", "12.lab.test", "10.0.0.2", "—", "a..b"]) {
+    assert.equal(isFqdnCandidate(bad), false, bad);
+  }
+  const scan = {
+    preview: { interface: { ip: "10.0.0.5" } },
+    snapshot: {
+      rows: [
+        { ip: "10.0.0.1", hint: "hint-only.lab.test", result: { state: "observed", latency: 1, mac: null } },
+        { ip: "10.0.0.2", result: { state: "noResponse" } },
+        { ip: "10.0.0.3", result: { state: "observed", latency: 1, mac: null } },
+        { ip: "10.0.0.5", result: { state: "observed", latency: 0, mac: null } },
+        { ip: "10.0.0.6", result: { state: "observed", latency: 1, mac: null } },
+      ],
+    },
+  };
+  const files = [
+    { ip: "10.0.0.2", device: "pc-02.lab.test" },
+    { ip: "10.0.0.3", device: "pc-03a.lab.test" },
+    { ip: "10.0.0.3", device: "pc-03b.lab.test" },
+    { ip: "10.0.0.5", device: "local.lab.test" },
+    { ip: "10.0.0.6", device: "SHORTNAME" },
+    { ip: "10.0.0.9", device: "out-of-scan.lab.test" },
+  ];
+  const result = eligibleBatchTargets(scan, files, "security");
+  assert.deepEqual(result.targets, [{ ip: "10.0.0.2", host: "pc-02.lab.test", mode: "security" }]);
+  assert.deepEqual(result.ambiguous, ["10.0.0.3"]);
+});
+test("contradictory diagnostic evidence is surfaced without claiming absence", () => {
+  const row = {
+    ip: "10.0.0.1",
+    at: 1,
+    result: { state: "observed", latency: 1, mac: null },
+    diagnostic: {
+      at: 2,
+      report: {
+        mode: "security",
+        remote: false,
+        rule: "candidates-0.2.0",
+        installation: "inconclusive",
+        inventory: "success",
+        contradiction: true,
+        name: "LAB-1",
+        os: "Windows 11",
+        manufacturer: "Lab",
+        model: "VM",
+        products: ["Cortex XDR Agent"],
+        versions: ["8.4"],
+        serviceStates: [],
+        sources: [],
+      },
+    },
+  };
+  assert.equal(fields(row).cortex, "Contradictorio");
 });

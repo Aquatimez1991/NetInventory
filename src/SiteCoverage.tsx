@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
 import { Info } from "lucide-react";
-import type { CoverageRow } from "./coverageModel";
+import { avNames, cortexNames, fromScan, type CoverageRow } from "./coverageModel";
 import { type Scan, phases, timestamp } from "./model";
-import { type SiteSummary, summarizeFiles, summarizeScan } from "./siteSummary";
+import { type SiteSummary, siteOf, summarizeFiles, summarizeScan } from "./siteSummary";
 
 export type SiteSource = "scan" | "files";
 const percent = new Intl.NumberFormat("es-PE", { style: "percent", maximumFractionDigits: 1 });
@@ -83,12 +83,32 @@ export function SiteCoverage({
   rename: (cidr: string, name: string) => void;
 }) {
   const [selected, select] = useState("");
+  const [includeFiles, setIncludeFiles] = useState(true);
   const imported = source === "files";
   const { sites, excluded } = useMemo(
     () => (imported ? summarizeFiles(files) : summarizeScan(scan)),
     [imported, files, scan],
   );
   const site = sites.find((s) => s.cidr === selected) ?? sites[0];
+  const siteRows = useMemo(() => {
+    if (!site) return [];
+    const entries: { origin: string; row: CoverageRow }[] = [];
+    if (!imported && scan) {
+      for (const row of scan.snapshot.rows) {
+        if (siteOf(row.ip) === site.cidr) {
+          entries.push({ origin: "Directa", row: fromScan(row) });
+        }
+      }
+    }
+    if (imported || includeFiles) {
+      for (const row of files) {
+        if (siteOf(row.ip) === site.cidr) {
+          entries.push({ origin: "Archivo · TI", row });
+        }
+      }
+    }
+    return entries.sort((a, b) => (a.row.ip ?? "").localeCompare(b.row.ip ?? "", "es", { numeric: true }));
+  }, [site, imported, includeFiles, scan, files]);
   return (
     <div className="siteView">
       <div className="siteControls">
@@ -164,6 +184,53 @@ export function SiteCoverage({
             )
           )}
           <Breakdown site={site} />
+          {!imported && (
+            <section className="siteQueryBreakdown" aria-label="Estado de consultas administrativas">
+              <h3>Consultas administrativas del segmento</h3>
+              <dl>
+                <div>
+                  <dt>Completas</dt>
+                  <dd>{site.complete}</dd>
+                </div>
+                <div>
+                  <dt>Parciales</dt>
+                  <dd>{site.partial}</dd>
+                </div>
+                <div>
+                  <dt>Acceso denegado</dt>
+                  <dd>{site.accessDenied}</dd>
+                </div>
+                <div>
+                  <dt>Fallo de autenticación</dt>
+                  <dd>{site.authFailed}</dd>
+                </div>
+                <div>
+                  <dt>Tiempo agotado</dt>
+                  <dd>{site.timeout}</dd>
+                </div>
+                <div>
+                  <dt>Inaccesible</dt>
+                  <dd>{site.unreachable}</dd>
+                </div>
+                <div>
+                  <dt>No compatible</dt>
+                  <dd>{site.unsupported}</dd>
+                </div>
+                <div>
+                  <dt>Identidad sin validar</dt>
+                  <dd>{site.identityMismatch}</dd>
+                </div>
+                <div>
+                  <dt>Otros errores</dt>
+                  <dd>{site.queryErrors}</dd>
+                </div>
+                <div>
+                  <dt>Sin consultar</dt>
+                  <dd>{site.unchecked}</dd>
+                </div>
+              </dl>
+            </section>
+          )}
           {site.duplicates > 0 && (
             <p className="caution">
               IP con varias fichas · {site.duplicates}. Cada una cuenta una sola vez como «Sin
@@ -188,6 +255,76 @@ export function SiteCoverage({
               </p>
             )}
             {site.records > 0 && !site.firstAt && <p>Sin fechas de inventario disponibles.</p>}
+          </div>
+          <div className="siteRecords">
+            <div className="siteRecordsHeader">
+              <h3>Registros consolidados de {site.cidr} ({siteRows.length})</h3>
+              {!imported && files.length > 0 && (
+                <label className="scopeMatch">
+                  <input
+                    type="checkbox"
+                    checked={includeFiles}
+                    onChange={(e) => setIncludeFiles(e.target.checked)}
+                  />
+                  Mostrar fichas importadas por separado
+                </label>
+              )}
+            </div>
+            <p>
+              Las lecturas directas y las fichas importadas se muestran como filas separadas sin
+              fusionar identidades.
+            </p>
+            <div className="coverageScroll">
+              <table aria-label={`Registros consolidados de ${site.cidr}`}>
+                <thead>
+                  <tr>
+                    <th scope="col">Origen</th>
+                    <th scope="col">Equipo</th>
+                    <th scope="col">IP</th>
+                    <th scope="col">Consulta</th>
+                    <th scope="col">Antivirus</th>
+                    <th scope="col">Productos registrados</th>
+                    <th scope="col">Cortex XDR</th>
+                    <th scope="col">Producto de seguridad</th>
+                    <th scope="col">Versión</th>
+                    <th scope="col">Servicio</th>
+                    <th scope="col">Fuente</th>
+                    <th scope="col">Fecha</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {siteRows.map(({ origin, row }) => (
+                    <tr
+                      key={JSON.stringify([
+                        origin,
+                        row.device,
+                        row.ip,
+                        row.source,
+                        row.at,
+                      ])}
+                    >
+                      <td>{origin}</td>
+                      <td>{row.device}</td>
+                      <td className="mono">{row.ip ?? "—"}</td>
+                      <td>
+                        {row.queryStatus ||
+                          (row.complete ? "Declarado completo · TI" : "Declarado por archivo")}
+                      </td>
+                      <td>{avNames[row.antivirus]}</td>
+                      <td className="coverageProducts">{row.products.join(", ") || "—"}</td>
+                      <td>{row.contradiction ? "Contradictorio" : cortexNames[row.cortex]}</td>
+                      <td className="coverageProducts">
+                        {row.securityProducts?.join(", ") || "—"}
+                      </td>
+                      <td>{row.versions?.join(", ") || "—"}</td>
+                      <td>{row.serviceStates?.join(", ") || "—"}</td>
+                      <td>{row.source}</td>
+                      <td>{row.at ? timestamp(row.at) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
       ) : (

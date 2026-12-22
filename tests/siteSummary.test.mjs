@@ -145,3 +145,45 @@ test("reused IPs are counted once without deciding conflicts, negative results r
   assert.equal(site.verified, 0);
   assert.equal(site.productRate, null);
 });
+
+test("site summary separates authentication, permission, timeout and unchecked counts", () => {
+  const mk = (i, inventory) => ({
+    ip: addresses[i],
+    result: { state: "observed" },
+    diagnostic: {
+      at: 100,
+      report: {
+        inventory,
+        products: [],
+        versions: [],
+        serviceStates: [],
+        sources: [{ antivirus: true, status: inventory, detail: [] }],
+      },
+    },
+  });
+  const rows = [
+    mk(0, "success"),
+    mk(1, "partial"),
+    mk(2, "accessDenied"),
+    mk(3, "authFailed"),
+    mk(4, "timeout"),
+    mk(5, "unreachable"),
+    mk(6, "unsupported"),
+    mk(7, "identityMismatch"),
+    { ip: addresses[8], result: { state: "observed" }, issue: "Error local" },
+    { ip: addresses[9], result: { state: "noResponse" } },
+  ];
+  const [site] = summarizeScan(snapshot(rows)).sites;
+  assert.equal(site.complete, 1);
+  assert.equal(site.partial, 1);
+  assert.equal(site.accessDenied, 1);
+  assert.equal(site.authFailed, 1);
+  assert.equal(site.timeout, 1);
+  assert.equal(site.unreachable, 1);
+  assert.equal(site.unsupported, 1);
+  assert.equal(site.identityMismatch, 1);
+  assert.equal(site.queryErrors, 1);
+  assert.equal(site.unchecked, 1);
+  assert.equal(site.registered, 0);
+  assert.equal(site.notDetected, 0);
+});

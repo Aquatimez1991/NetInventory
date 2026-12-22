@@ -26,6 +26,16 @@ function group(cidr: string) {
     firstAt: 0,
     lastAt: 0,
     undated: 0,
+    complete: 0,
+    partial: 0,
+    accessDenied: 0,
+    authFailed: 0,
+    timeout: 0,
+    unreachable: 0,
+    unsupported: 0,
+    identityMismatch: 0,
+    queryErrors: 0,
+    unchecked: 0,
     byIp: new Map<string, Result | "duplicate">(),
   };
 }
@@ -122,6 +132,46 @@ export function summarizeScan(scan: Scan | null) {
       if (row.result.state === "observed") site.replied++;
       else if (row.result.state === "noResponse") site.silent++;
       else site.errors++;
+      if (!row.pending) {
+        if (row.issue) {
+          site.queryErrors++;
+        } else if (!row.diagnostic) {
+          site.unchecked++;
+        } else {
+          switch (row.diagnostic.report.inventory) {
+            case "success":
+              site.complete++;
+              break;
+            case "partial":
+              site.partial++;
+              break;
+            case "accessDenied":
+              site.accessDenied++;
+              break;
+            case "authFailed":
+              site.authFailed++;
+              break;
+            case "timeout":
+              site.timeout++;
+              break;
+            case "unreachable":
+              site.unreachable++;
+              break;
+            case "unsupported":
+              site.unsupported++;
+              break;
+            case "identityMismatch":
+              site.identityMismatch++;
+              break;
+            case "notAttempted":
+              site.unchecked++;
+              break;
+            default:
+              site.queryErrors++;
+              break;
+          }
+        }
+      }
       const status = row.pending || row.issue ? undefined : row.diagnostic?.report.inventory;
       if (row.result.state !== "observed" && status !== "success" && status !== "partial") continue;
       addRecord(site, row.ip, fromScan(row));

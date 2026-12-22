@@ -1,6 +1,6 @@
 use crate::{
     discovery::Outcome,
-    inventory::{Mode, Report, Status},
+    inventory::{Mode, Report, Status, Transport},
     scope::{self, Interface},
 };
 use serde::{Deserialize, Serialize};
@@ -76,6 +76,10 @@ pub struct Snapshot {
 pub struct InventoryEvidence {
     pub at: u64,
     pub mode: Mode,
+    pub remote: bool,
+    pub provider: String,
+    pub rule: String,
+    pub contradiction: bool,
     pub status: Status,
     pub name: String,
     pub os: String,
@@ -87,10 +91,16 @@ pub struct InventoryEvidence {
 }
 
 impl InventoryEvidence {
-    fn failed(at: u64, mode: Mode, status: Status) -> Self {
+    fn failed(at: u64, mode: Mode, remote: bool, status: Status) -> Self {
         Self {
             at,
             mode,
+            remote,
+            provider: crate::inventory::provider::meta(remote, Transport::WinRmKerberos)
+                .label
+                .into(),
+            rule: crate::inventory::RULE.into(),
+            contradiction: false,
             status,
             name: String::new(),
             os: String::new(),
@@ -113,6 +123,10 @@ impl InventoryEvidence {
         Self {
             at,
             mode: report.mode,
+            remote: report.remote,
+            provider: report.provider.label.into(),
+            rule: report.rule.into(),
+            contradiction: report.contradiction,
             status: report.inventory,
             name: report.name.clone(),
             os: report.os.clone(),
@@ -211,6 +225,8 @@ pub struct InventoryRequest {
     mode: Mode,
     host: String,
     approved: bool,
+    #[serde(default)]
+    transport: Transport,
 }
 
 impl InventoryTask {
@@ -223,9 +239,10 @@ impl InventoryTask {
             .as_mut()
             .filter(|j| j.preview.id == self.request.id)
         {
+            let remote = self.request.ip != self.interface.ip;
             let evidence = match result {
                 Ok(report) => InventoryEvidence::from_report(at, report),
-                Err(status) => InventoryEvidence::failed(at, self.request.mode, status),
+                Err(status) => InventoryEvidence::failed(at, self.request.mode, remote, status),
             };
             job.inventory.insert(self.request.ip, evidence);
         }
@@ -248,6 +265,7 @@ impl InventoryTask {
             request.mode,
             request.ip,
             &request.host,
+            request.transport,
         ))
     }
 }
@@ -279,7 +297,12 @@ impl Engine {
         // Never export a previous successful read after a failed recheck.
         job.inventory.insert(
             request.ip,
-            InventoryEvidence::failed(now_ms(), request.mode, Status::IdentityMismatch),
+            InventoryEvidence::failed(
+                now_ms(),
+                request.mode,
+                request.ip != interface.ip,
+                Status::IdentityMismatch,
+            ),
         );
         if request.ip == interface.ip {
             if !request.host.is_empty() {
@@ -532,6 +555,16 @@ impl Engine {
         Ok(data)
     }
 
+    pub fn scope_targets(&self, id: u32) -> Result<(Interface, Vec<Ipv4Addr>), &'static str> {
+        let state = self.lock();
+        let job = state
+            .job
+            .as_ref()
+            .filter(|j| j.preview.id == id && j.duration.is_some())
+            .ok_or(STALE)?;
+        Ok((job.preview.interface.clone(), job.preview.targets.clone()))
+    }
+
     pub fn snapshot(&self, id: u32) -> Result<Snapshot, &'static str> {
         let mut state = self.lock();
         let job = state
@@ -605,6 +638,7 @@ mod tests {
             mode: Mode::Security,
             host: "pc.lab.test".into(),
             approved: true,
+            transport: Transport::WinRmKerberos,
         };
         let check = |request| engine.inventory_task(request, Some("lab.test"));
         assert!(check(req()).is_err());
@@ -681,12 +715,14 @@ mod tests {
             mode: Mode::Security,
             host: "pc.lab.test".into(),
             approved: true,
+            transport: Transport::WinRmKerberos,
         };
         let task = engine.inventory_task(request(), Some("lab.test")).unwrap();
         assert!(engine.report(id).is_err());
         let report = Report {
             mode: Mode::Security,
             remote: true,
+            provider: crate::inventory::provider::WINRM_PROVIDER,
             rule: "test",
             installation: "inconclusive",
             inventory: Status::Partial,
@@ -696,6 +732,7 @@ mod tests {
             model: String::new(),
             versions: vec![],
             products: vec![],
+            contradiction: false,
             service_states: vec![],
             sources: vec![
                 crate::inventory::Source {

@@ -17,6 +17,50 @@
   justify-content: space-between;
   padding: 15px 14px 12px;
 }
+.coverageActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.siteQueryBreakdown {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+}
+.siteQueryBreakdown dl {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+.siteQueryBreakdown dd {
+  margin: 0;
+  font-weight: 600;
+}
+.siteRecords {
+  border-top: 1px solid var(--line);
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.siteRecordsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.siteRecords .coverageScroll {
+  max-height: 360px;
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+@media (max-width: 710px) {
+  .siteQueryBreakdown dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .coverageHeading p {
   margin-top: 3px;
 }
@@ -28,6 +72,7 @@
   padding-inline: 8px;
 }
 .coverageNote,
+.coverageNotice,
 .cardExport {
   background: var(--soft);
   color: var(--text);

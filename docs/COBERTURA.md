@@ -37,7 +37,9 @@ En **Importar datos…**, selecciona una sola tabla con encabezados, hasta 1024 
 | Estado, Fabricante, Dirección MAC, SO | Opcionales. Figuran en el detalle como datos declarados por la tabla. |
 | Modelo, Procesador, RAM, Discos, Programas, Servicios, Actualizaciones | Opcionales. Hasta 256 caracteres por campo. Se muestran en Cobertura y en las fichas del modo Completo. Ver [ejemplo sintético](../tests/inventory-segment-synthetic.csv). |
 | Productos registrados | Opcional. Nombres de antivirus separados por `|`. Déjalo vacío si solo dispones de datos de red. |
-| Fuente y Fecha | Obligatorias al informar productos o datos ampliados. Fecha UTC con segundos, por ejemplo `2025-01-04T13:00:00Z`. Se rechazan fechas futuras. |
+| Producto de seguridad, Versión, Estado del servicio | Opcionales. Valores separados por `|`. Requieren Fuente y Fecha UTC. Se muestran en las columnas de la tabla sin emitir un dictamen concluyente. |
+| Estado consulta | Opcional. Texto descriptivo del estado de consulta declarado (por ejemplo `Acceso denegado` o `Lectura completa`). |
+| Fuente y Fecha | Obligatorias al informar productos, campos de seguridad o datos ampliados. Fecha UTC con segundos, por ejemplo `2025-01-04T13:00:00Z`. Se rechazan fechas futuras. |
 
 Las demás columnas se descartan. Revisa los encabezados antes de importar. Una tabla sin productos mantiene el antivirus sin datos suficientes. Una celda vacía no expresa un dictamen negativo. Los dictámenes completos de TI requieren el formato JSON v1. Si hay un error se conserva el lote anterior. El lector trata los campos como texto, sin ejecutar fórmulas ni usar las filas como destinos de red.
 

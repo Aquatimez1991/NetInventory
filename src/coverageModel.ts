@@ -28,6 +28,11 @@ export interface CoverageRow {
   evidence: string;
   complete: boolean;
   extended?: string[];
+  queryStatus?: string;
+  securityProducts?: string[];
+  versions?: string[];
+  serviceStates?: string[];
+  contradiction?: boolean;
 }
 
 // File entries are untrusted observations, never an identity or a Windows query target.
@@ -60,6 +65,13 @@ export function fromScan(row: Row): CoverageRow {
     : row.pending
       ? "En curso"
       : row.issue || "Sin inventario";
+  const queryStatus = row.pending
+    ? "Consultando…"
+    : row.issue
+      ? row.issue
+      : report
+        ? sourceLabels[report.inventory]
+        : "Sin consultar";
   return {
     device: report?.name || (row.hint ? `${row.hint} (caché)` : "—"),
     ip: row.ip,
@@ -74,8 +86,13 @@ export function fromScan(row: Row): CoverageRow {
           ? "empty"
           : "unknown",
     products,
-    evidence: info,
+    evidence: report?.contradiction ? `${info} · Evidencias contradictorias` : info,
     complete: false,
+    queryStatus,
+    securityProducts: report?.products ?? [],
+    versions: report?.versions ?? [],
+    serviceStates: report?.serviceStates ?? [],
+    contradiction: !!report?.contradiction,
   };
 }
 
@@ -128,7 +145,16 @@ export function filterCoverage(rows: CoverageRow[], filter: CoverageFilter, quer
     (r) =>
       matchesCoverage(r, filter) &&
       (!q ||
-        [r.device, r.ip, r.source, ...r.products].some((value) => value?.toLowerCase().includes(q))),
+        [
+          r.device,
+          r.ip,
+          r.source,
+          r.queryStatus,
+          ...r.products,
+          ...(r.securityProducts ?? []),
+          ...(r.versions ?? []),
+          ...(r.serviceStates ?? []),
+        ].some((value) => value?.toLowerCase().includes(q))),
   );
 }
 

@@ -14,6 +14,7 @@ const gateway: Gateway = {
   update: (id, action) => invoke("change_scan", { id, action }),
   snapshot: (id) => invoke("get_snapshot", { id }),
   exportReport: (id, format, edition) => invoke("export_report", { id, format, edition }),
+  exportCsv: (id) => invoke("export_coverage_csv", { id }),
   verify: (id, target) => invoke("verify_selected", { request: { id, ...target, approved: true } }),
   inspect: (mode, ip) =>
     isTauri()

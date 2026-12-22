@@ -19,6 +19,7 @@ import {
 import { Fragment, useEffect, useRef, useMemo, useState } from "react";
 import {
   active,
+  eligibleBatchTargets,
   fields,
   inventoryTotals,
   matches,
@@ -141,6 +142,7 @@ export function Results({
   files,
   disabled,
   verify,
+  openBatch,
   lastRead,
   reviewSelected,
 }: {
@@ -148,6 +150,7 @@ export function Results({
   files: CoverageRow[];
   disabled: boolean;
   verify: (ip: string) => void;
+  openBatch?: () => void;
   lastRead: { ip: string; token: number } | null;
   reviewSelected: (ips: string[]) => void;
 }) {
@@ -184,6 +187,10 @@ export function Results({
   );
   const withFile = references.size > 0;
   const matched = rows.filter((row) => references.has(row.ip)).length;
+  const batchCount = useMemo(
+    () => (scan && !active(scan.snapshot) ? eligibleBatchTargets(scan, files, "security").targets.length : 0),
+    [scan, files],
+  );
   const inventory = useMemo(() => inventoryTotals(rows), [rows]);
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -385,6 +392,14 @@ export function Results({
           </button>
         </div>
       )}
+      {batchCount > 0 && openBatch && (
+        <div className="selection">
+          <span>{batchCount} equipos con FQDN en el lote importado</span>
+          <button type="button" disabled={disabled} onClick={openBatch}>
+            Consultar lote autorizado…
+          </button>
+        </div>
+      )}
       {copyError && (
         <div role="alert" className="alert">
           No se pudo copiar. Selecciona la dirección IP y usa Ctrl+C.
@@ -535,9 +550,11 @@ export function Results({
                       <td
                         className={row.diagnostic ? "caution" : "unverified"}
                         title={
-                          row.diagnostic
-                            ? "Indicios por nombre. Instalación no concluyente."
-                            : "Sin datos de inventario."
+                          row.diagnostic?.report.contradiction
+                            ? "Evidencias contradictorias entre fuentes. Requiere revisión manual."
+                            : row.diagnostic
+                              ? "Indicios por nombre. Instalación no concluyente."
+                              : "Sin datos de inventario."
                         }
                       >
                         {values.cortex}

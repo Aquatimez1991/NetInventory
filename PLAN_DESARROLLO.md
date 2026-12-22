@@ -47,3 +47,14 @@ npm run tauri dev
 npm run tauri build
 ```
 Ejecutar Cargo en raíz workspace si existe o señalar manifest correcto. En bootstrap sin lock, crear lock y después usar instalación reproducible. No asumir scripts sin crearlos y documentarlos. No ejecutar comandos de escaneo real como parte de CI. Instalar dependencias solo en el entorno de desarrollo autorizado; evitar scripts de instalación opacos. CI Windows usa loopback/mocks, nunca credenciales institucionales.
+
+## Estado reconciliado · 0.4.2 (21/12/2026)
+
+| Fase | Estado actual | Evidencia verificada | Puerta pendiente |
+|---|---|---|---|
+| F0 — Viabilidad | Parcial / abierta | Compilación Windows, discovery local, WMI + HKLM 32/64 local, proveedor CIM/WinRM/Kerberos endurecido (`SecurityCenter2` no bloqueante, códigos WinRM/Kerberos) y matriz sintética de 8 escenarios de evidencia en Rust. | Validar en laboratorio autorizado: equipos Windows cliente/Server de referencia con y sin Cortex XDR, evaluación de `StdRegProv` remoto y firmas por versión. |
+| F1 — Núcleo y escritorio | Parcial | Alcance IPv4 directo, cola acotada, tabla, pausa/reanudación/cancelación y prueba puntual de conectividad Rápida (en 0.4.1). | Medición formal de rendimiento y política institucional de alcance para segmentos enrutados (ADR-022). |
+| F2 — Seguridad endpoint | Parcial | Columnas prioritarias visibles sin abrir fichas, indicador de evidencias contradictorias, consolidación por sede `/24` con desglose de fallos, consulta por lote autorizado desde FQDN explícito con parada ante `authFailed`. | Contrastar firmas reales de Cortex XDR y `HKLM` remoto contra verdad local; perfiles delegados (RF05). |
+| F3 — MVP usable | Parcial | Informes PDF/DOCX y exportación CSV tabular UTF-8 protegida contra fórmulas desde el motor Rust; paquete NSIS x64. | SQLite/historial (RF11), retención/purga, XLSX nativo opcional, firma Authenticode institucional y aceptación E2E. |
+| F4 — Inventario completo | Parcial | Modo Completo (hardware, programas, servicios, QFE) con estados por fuente. | Cobertura real, comparación histórica y rendimiento. |
+| F5–F6 | No iniciadas | — | Requieren aprobación institucional y nuevo PRD/ADR. |

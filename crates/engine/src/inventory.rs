@@ -57,6 +57,7 @@ pub struct Report {
     pub versions: Vec<String>,
     pub service_states: Vec<String>,
     pub products: Vec<String>,
+    pub contradiction: bool,
     pub sources: Vec<Source>,
 }
 
@@ -146,8 +147,8 @@ fn plan(mode: Mode, remote: bool) -> Vec<Query> {
             },
             if full { 1024 } else { 32 },
         ),
-        q(Av, "AntiVirusProduct", &["displayName"], "", 32),
     ];
+    // Run root\cimv2 software inventory before the complementary SecurityCenter2 namespace.
     if remote {
         queries.push(q(
             Product,
@@ -161,6 +162,7 @@ fn plan(mode: Mode, remote: bool) -> Vec<Query> {
             if full { 1024 } else { 32 },
         ));
     }
+    queries.push(q(Av, "AntiVirusProduct", &["displayName"], "", 32));
     if full {
         queries.extend([
             q(Bios, "Win32_BIOS", &["SerialNumber"], "", 1),
@@ -375,6 +377,7 @@ impl Report {
             versions: vec![],
             service_states: vec![],
             products: vec![],
+            contradiction: false,
             sources: vec![],
         }
     }
@@ -524,6 +527,27 @@ impl Report {
                 .find(|s| s.status != Status::NotAttempted)
                 .map_or(Status::Error, |s| s.status)
         };
+        let has_product = !self.products.is_empty();
+        let has_service = !self.service_states.is_empty();
+        let status_of = |name: &str| {
+            self.sources
+                .iter()
+                .find(|s| s.name == name)
+                .map(|s| s.status)
+        };
+        let service_complete = matches!(
+            status_of("Servicios candidatos").or_else(|| status_of("Servicios de Windows")),
+            Some(Status::Success)
+        );
+        let product_complete = if self.remote {
+            status_of("Programas Win32 · CIM") == Some(Status::Success)
+        } else {
+            status_of("HKLM · 64 bits") == Some(Status::Success)
+                && status_of("HKLM · 32 bits") == Some(Status::Success)
+        };
+        self.contradiction = self.service_states.len() > 1
+            || (has_product && !has_service && service_complete)
+            || (has_service && !has_product && product_complete);
         // Candidate matches and incomplete sources cannot establish a verdict.
         self
     }
@@ -696,5 +720,145 @@ mod tests {
                 expected
             );
         }
+    }
+
+    #[test]
+    fn remote_plan_queries_cim_product_before_security_center() {
+        let sec = plan(Mode::Security, true);
+        let product = sec.iter().position(|q| q.kind == Kind::Product).unwrap();
+        let av = sec.iter().position(|q| q.kind == Kind::Av).unwrap();
+        assert!(product < av);
+        assert_eq!(sec[av].namespace, r"root\SecurityCenter2");
+    }
+
+    #[test]
+    fn laboratory_evidence_matrix_stays_inconclusive_without_false_negatives() {
+        // 1. Installed with known version and running service
+        let mut running = Report::new(Mode::Security, false);
+        running.add(
+            Kind::Os,
+            rows(&[&["Microsoft Windows 11", "10", "26100", "64", "1"]]),
+        );
+        running.add(
+            Kind::Registry64,
+            rows(&[&["Cortex XDR Agent", "Palo Alto Networks", "8.4.0.100"]]),
+        );
+        running.add(Kind::Registry32, rows(&[]));
+        running.add(
+            Kind::Service,
+            rows(&[&["Cortex XDR Agent", "Running", "Auto", "cyserver"]]),
+        );
+        running.add(Kind::Av, rows(&[&["Cortex XDR"]]));
+        let running = running.finish();
+        assert_eq!(running.inventory, Status::Success);
+        assert_eq!(running.products, ["Cortex XDR Agent"]);
+        assert_eq!(running.versions, ["8.4.0.100"]);
+        assert_eq!(running.service_states, ["En ejecución"]);
+        assert!(!running.contradiction);
+        assert_eq!(running.installation, "inconclusive");
+
+        // 2. Installed with stopped service (not contradictory, remains inconclusive)
+        let mut stopped = Report::new(Mode::Security, false);
+        stopped.add(
+            Kind::Registry64,
+            rows(&[&["Cortex XDR Agent", "Palo Alto Networks", "8.4.0.100"]]),
+        );
+        stopped.add(Kind::Registry32, rows(&[]));
+        stopped.add(
+            Kind::Service,
+            rows(&[&["Cortex XDR Agent", "Stopped", "Auto", "cyserver"]]),
+        );
+        stopped.add(Kind::Av, rows(&[]));
+        let stopped = stopped.finish();
+        assert_eq!(stopped.service_states, ["Detenido"]);
+        assert!(!stopped.contradiction);
+        assert_eq!(stopped.installation, "inconclusive");
+
+        // 3. Not registered in Windows Security Center (empty or unsupported on Server)
+        for av_batch in [rows(&[]), Batch::empty(Status::Unsupported)] {
+            let mut no_wsc = Report::new(Mode::Security, true);
+            no_wsc.add(
+                Kind::Product,
+                rows(&[&["Cortex XDR Agent", "Palo Alto Networks", "8.4.0.100"]]),
+            );
+            no_wsc.add(
+                Kind::Service,
+                rows(&[&["Cortex XDR Agent", "Running", "Auto", "cyserver"]]),
+            );
+            no_wsc.add(Kind::Av, av_batch);
+            let no_wsc = no_wsc.finish();
+            assert_eq!(no_wsc.products, ["Cortex XDR Agent"]);
+            assert!(!no_wsc.contradiction);
+            assert_eq!(no_wsc.installation, "inconclusive");
+        }
+
+        // 4. Contradictory evidence: product present, complete service query empty
+        let mut contra_prod = Report::new(Mode::Security, false);
+        contra_prod.add(
+            Kind::Registry64,
+            rows(&[&["Cortex XDR Agent", "Palo Alto Networks", "8.4.0.100"]]),
+        );
+        contra_prod.add(Kind::Registry32, rows(&[]));
+        contra_prod.add(Kind::Service, rows(&[]));
+        let contra_prod = contra_prod.finish();
+        assert!(contra_prod.contradiction);
+        assert_eq!(contra_prod.installation, "inconclusive");
+
+        // 5. Contradictory evidence: service present, both HKLM views complete and empty
+        let mut contra_svc = Report::new(Mode::Security, false);
+        contra_svc.add(Kind::Registry64, rows(&[]));
+        contra_svc.add(Kind::Registry32, rows(&[]));
+        contra_svc.add(
+            Kind::Service,
+            rows(&[&["Traps Agent", "Running", "Auto", "lab"]]),
+        );
+        let contra_svc = contra_svc.finish();
+        assert!(contra_svc.contradiction);
+        assert_eq!(contra_svc.installation, "inconclusive");
+
+        // 6. Contradictory mixed service states
+        let mut mixed = Report::new(Mode::Security, false);
+        mixed.add(
+            Kind::Registry64,
+            rows(&[&["Cortex XDR Agent", "Lab", "8.4"]]),
+        );
+        mixed.add(Kind::Registry32, rows(&[]));
+        mixed.add(
+            Kind::Service,
+            rows(&[
+                &["Cortex XDR", "Running", "Auto", "a"],
+                &["Traps", "Stopped", "Manual", "b"],
+            ]),
+        );
+        assert!(mixed.finish().contradiction);
+
+        // 7. Reference host with no Cortex evidence (still inconclusive without validated rules)
+        let mut absent = Report::new(Mode::Security, false);
+        absent.add(
+            Kind::Os,
+            rows(&[&["Microsoft Windows 11", "10", "26100", "64", "1"]]),
+        );
+        absent.add(Kind::Registry64, rows(&[]));
+        absent.add(Kind::Registry32, rows(&[]));
+        absent.add(Kind::Service, rows(&[]));
+        absent.add(Kind::Av, rows(&[&["Microsoft Defender Antivirus"]]));
+        let absent = absent.finish();
+        assert_eq!(absent.inventory, Status::Success);
+        assert!(absent.products.is_empty());
+        assert!(!absent.contradiction);
+        assert_eq!(absent.installation, "inconclusive");
+
+        // 8. Incomplete query (service denied) must NOT flag contradiction or absence
+        let mut denied = Report::new(Mode::Security, false);
+        denied.add(
+            Kind::Registry64,
+            rows(&[&["Cortex XDR Agent", "Lab", "8.4"]]),
+        );
+        denied.add(Kind::Registry32, rows(&[]));
+        denied.add(Kind::Service, Batch::empty(Status::AccessDenied));
+        let denied = denied.finish();
+        assert_eq!(denied.inventory, Status::Partial);
+        assert!(!denied.contradiction);
+        assert_eq!(denied.installation, "inconclusive");
     }
 }

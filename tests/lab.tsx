@@ -173,6 +173,10 @@ const api: Gateway = {
     if (id !== snapshot.id) throw "Escaneo incorrecto";
     throw `Prueba sin escritura · ${edition === "technical" ? "Con anexo técnico" : "Ejecutivo"} · ${format.toUpperCase()}`;
   },
+  exportCsv: async (id) => {
+    if (id !== snapshot.id) throw "Escaneo incorrecto";
+    throw "Prueba sin escritura · CSV tabular";
+  },
   inspect: async (mode) => fixture(mode, false),
   verify: async (id, target) => {
     if (snapshot.id !== id || !snapshot.rows.some((r) => r.ip === target.ip)) throw "Fila no válida.";

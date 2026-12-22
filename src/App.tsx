@@ -24,7 +24,9 @@ import {
   accept,
   active,
   duration,
+  eligibleBatchTargets,
   failure,
+  isFqdnCandidate,
   phases,
   applyRead,
   localReading,
@@ -85,9 +87,10 @@ export function Modal({
   );
 }
 function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: () => void }) {
-  const [format, setFormat] = useState<"pdf" | "docx">("pdf");
+  const [format, setFormat] = useState<"pdf" | "docx" | "csv">("pdf");
   const [edition, setEdition] = useState<Edition>("executive");
-  const technical = edition === "technical";
+  const isCsv = format === "csv";
+  const technical = !isCsv && edition === "technical";
   const rows = scan.snapshot.rows;
   const attempts = rows.filter((row) => row.diagnostic || row.issue).length;
   const [writing, setWriting] = useState(false);
@@ -99,7 +102,9 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
     setError("");
     setNotice("");
     try {
-      const saved = await api.exportReport(scan.preview.id, format, edition);
+      const saved = isCsv
+        ? await api.exportCsv(scan.preview.id)
+        : await api.exportReport(scan.preview.id, format, edition);
       setNotice(saved ? "Informe guardado." : "Guardado cancelado.");
     } catch (err) {
       setError(failure(err));
@@ -120,7 +125,7 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
       </p>
       <fieldset
         className="reportChoice"
-        disabled={writing}
+        disabled={writing || isCsv}
         onChange={() => {
           setNotice("");
           setError("");
@@ -169,7 +174,7 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
         ) : (
           <p>No hay filas para el anexo. El panel mostrará las direcciones pendientes.</p>
         )}
-        {technical && (
+        {(technical || isCsv) && (
           <p className="caution">
             <TriangleAlert /> Contiene identificadores de red. Guárdalo solo en una carpeta autorizada.
           </p>
@@ -181,18 +186,22 @@ function ExportDialog({ scan, api, close }: { scan: Scan; api: Gateway; close: (
           value={format}
           disabled={writing}
           onChange={(e) => {
-            setFormat(e.target.value === "pdf" ? "pdf" : "docx");
+            const next = e.target.value;
+            setFormat(next === "pdf" ? "pdf" : next === "csv" ? "csv" : "docx");
             setNotice("");
             setError("");
           }}
         >
           <option value="pdf">PDF</option>
           <option value="docx">Word editable (.docx)</option>
+          <option value="csv">CSV tabular UTF-8 (.csv)</option>
         </select>
       </label>
       <p>
-        Se incluye todo el escaneo y las lecturas directas, sin filtros ni fichas de archivo. Usa un
-        nombre de archivo nuevo.
+        {isCsv
+          ? "Exporta todas las filas examinadas con estado de consulta, fuente, fecha UTC, antivirus, versión, servicio y protección contra fórmulas. Sin fichas importadas."
+          : "Se incluye todo el escaneo y las lecturas directas, sin filtros ni fichas de archivo."}{" "}
+        Usa un nombre de archivo nuevo.
       </p>
       {error && (
         <div className="alert" role="alert">
@@ -397,12 +406,14 @@ function Recheck({
   ip,
   nic,
   initial,
+  files,
   close,
   confirm,
 }: {
   ip: string;
   nic: string;
   initial: InventoryMode;
+  files: CoverageRow[];
   close: () => void;
   confirm: (target: Target) => void;
 }) {
@@ -410,6 +421,17 @@ function Recheck({
   const [host, setHost] = useState("");
   const [approved, setApproved] = useState(false);
   const ready = ip === nic || !!host.trim();
+  const candidates =
+    ip === nic
+      ? []
+      : [
+          ...new Set(
+            files
+              .filter((r) => r.ip === ip && isFqdnCandidate(r.device))
+              .map((r) => r.device.trim()),
+          ),
+        ];
+  const suggestion = candidates.length === 1 ? candidates[0] : "";
   return (
     <Modal title={`Consultar ${ip}`} close={close}>
       <ModePicker
@@ -431,6 +453,21 @@ function Recheck({
           setApproved(false);
         }}
       />
+      {suggestion && host !== suggestion && (
+        <p className="rangeReview">
+          Referencia en lote importado (sin verificar): <strong>{suggestion}</strong>{" "}
+          <button
+            type="button"
+            className="link"
+            onClick={() => {
+              setHost(suggestion);
+              setApproved(false);
+            }}
+          >
+            Usar referencia
+          </button>
+        </p>
+      )}
       <label className="approval">
         <input
           type="checkbox"
@@ -452,6 +489,79 @@ function Recheck({
           onClick={() => confirm({ ip, host: host.trim(), mode })}
         >
           Consultar equipo
+        </button>
+      </footer>
+    </Modal>
+  );
+}
+
+function BatchVerify({
+  scan,
+  files,
+  initial,
+  close,
+  confirm,
+}: {
+  scan: Scan;
+  files: CoverageRow[];
+  initial: InventoryMode;
+  close: () => void;
+  confirm: (targets: Target[]) => void;
+}) {
+  const [mode, setMode] = useState<InventoryMode>(initial);
+  const [approved, setApproved] = useState(false);
+  const { targets, ambiguous } = eligibleBatchTargets(scan, files, mode);
+  return (
+    <Modal title="Consultar lote autorizado" close={close}>
+      <ModePicker
+        local
+        value={mode}
+        disabled={false}
+        change={(m) => {
+          if (m !== "quick") setMode(m);
+          setApproved(false);
+        }}
+      />
+      <p>
+        Se usarán únicamente los pares IP → nombre FQDN presentes en el lote importado de TI. No se
+        emplean respuestas ICMP ni nombres en caché DNS como destino.
+      </p>
+      <p>
+        Una consulta secuencial a la vez con tu sesión de Windows (Kerberos/WinRM), hasta 45 s por
+        equipo. Se detiene inmediatamente ante un fallo de autenticación o falta de dominio, sin
+        reintentos.
+      </p>
+      {ambiguous.length > 0 && (
+        <p className="caution">
+          Excluidas por nombres ambiguos en el archivo: {ambiguous.join(", ")}.
+        </p>
+      )}
+      <details open>
+        <summary>
+          {targets.length} {targets.length === 1 ? "equipo candidato" : "equipos candidatos"}
+        </summary>
+        <pre>{targets.map((t) => `${t.ip} -> ${t.host}`).join("\n")}</pre>
+      </details>
+      <label className="approval">
+        <input
+          type="checkbox"
+          disabled={!targets.length}
+          checked={approved}
+          onChange={(e) => setApproved(e.target.checked)}
+        />
+        Confirmo autorización para consultar estos {targets.length} equipos con mi sesión de Windows.
+      </label>
+      <footer>
+        <button type="button" onClick={close}>
+          Volver
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={!targets.length || !approved}
+          onClick={() => confirm(targets)}
+        >
+          Iniciar lote
         </button>
       </footer>
     </Modal>
@@ -549,6 +659,9 @@ export function App({ api }: { api: Gateway }) {
   const [dark, setDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
   const [mode, setMode] = useState<Mode>("quick");
   const [recheck, setRecheck] = useState("");
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ done: number; total: number } | null>(null);
+  const batchCancel = useRef(false);
   const [reading, setReading] = useState("");
   const [lastRead, setLastRead] = useState<{ ip: string; token: number } | null>(null);
   const planned = useRef<{ id: number; target: Target } | null>(null);
@@ -589,10 +702,12 @@ export function App({ api }: { api: Gateway }) {
       try {
         const diagnostic = await api.verify(job, target);
         setScan((old) => applyRead(old, job, ip, { diagnostic }));
+        return diagnostic.report.inventory;
       } catch (e) {
         const issue = failure(e);
         setScan((old) => applyRead(old, job, ip, { issue }));
         setError(issue);
+        return issue;
       } finally {
         if (reveal) setLastRead({ ip, token: Date.now() });
         setReading("");
@@ -600,6 +715,34 @@ export function App({ api }: { api: Gateway }) {
       }
     },
     [api],
+  );
+  const runBatch = useCallback(
+    async (job: number, targets: Target[]) => {
+      batchCancel.current = false;
+      setBatchProgress({ done: 0, total: targets.length });
+      for (const [index, target] of targets.entries()) {
+        if (batchCancel.current) break;
+        const outcome = await verify(job, target, false);
+        setBatchProgress({ done: index + 1, total: targets.length });
+        if (outcome === "authFailed") {
+          setError(
+            `Lote detenido por fallo de autenticación en ${target.ip}. No se reintentarán credenciales ni se consultará el resto del lote.`,
+          );
+          break;
+        }
+        if (
+          typeof outcome === "string" &&
+          (outcome.includes("dominio Windows") ||
+            outcome.includes("revisión caducó") ||
+            outcome.includes("tarea activa"))
+        ) {
+          setError(`Lote detenido en ${target.ip}: ${outcome}`);
+          break;
+        }
+      }
+      setBatchProgress(null);
+    },
+    [verify],
   );
   useEffect(() => {
     const task = planned.current;
@@ -863,6 +1006,7 @@ export function App({ api }: { api: Gateway }) {
             setFiles={setFiles}
             scan={view === "coverage" ? scan : null}
             request={coverageRequest}
+            exportCsv={api.exportCsv}
           />
         </div>
         <div hidden={!network} className="scanPage">
@@ -992,8 +1136,22 @@ export function App({ api }: { api: Gateway }) {
               <span>Modo</span>
               <ModePicker value={mode} change={setMode} disabled={disabled} />
               <span className="modeNote">
-                {reading ? `Consultando ${reading} · sesión de Windows · hasta 45 s` : scanHelp[mode]}
+                {reading
+                  ? batchProgress
+                    ? `Lote ${batchProgress.done + 1}/${batchProgress.total} · Consultando ${reading} · hasta 45 s`
+                    : `Consultando ${reading} · sesión de Windows · hasta 45 s`
+                  : scanHelp[mode]}
               </span>
+              {batchProgress && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    batchCancel.current = true;
+                  }}
+                >
+                  <Square /> Cancelar lote
+                </button>
+              )}
             </div>
             {running && snapshot && (
               <div className="progress">
@@ -1037,6 +1195,7 @@ export function App({ api }: { api: Gateway }) {
             files={files}
             disabled={disabled}
             verify={setRecheck}
+            openBatch={() => setBatchOpen(true)}
             lastRead={lastRead}
             reviewSelected={(ips) => {
               if (!scan || !ips.length) return;
@@ -1095,10 +1254,23 @@ export function App({ api }: { api: Gateway }) {
           ip={recheck}
           nic={scan.preview.interface.ip}
           initial={mode === "quick" ? "security" : mode}
+          files={files}
           close={() => setRecheck("")}
           confirm={(target) => {
             setRecheck("");
             void verify(scan.preview.id, target);
+          }}
+        />
+      )}
+      {batchOpen && scan && !running && (
+        <BatchVerify
+          scan={scan}
+          files={files}
+          initial={mode === "quick" ? "security" : mode}
+          close={() => setBatchOpen(false)}
+          confirm={(targets) => {
+            setBatchOpen(false);
+            void runBatch(scan.preview.id, targets);
           }}
         />
       )}

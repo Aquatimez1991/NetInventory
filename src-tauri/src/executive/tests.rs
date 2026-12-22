@@ -6,6 +6,9 @@ fn sample_read(index: usize) -> Option<InventoryEvidence> {
     let mut r = InventoryEvidence {
         at: 1797710480000 + index as u64 * 10000,
         mode: Mode::Security,
+        remote: true,
+        rule: "candidates-0.2.0".into(),
+        contradiction: false,
         status: Status::Success,
         name: format!("LAB-{:02}", index + 1),
         os: "Windows 11 Pro".into(),

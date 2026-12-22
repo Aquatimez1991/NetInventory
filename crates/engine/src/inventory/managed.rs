@@ -44,25 +44,32 @@ fn request(input: &Request<'_>) -> Result<Response, Status> {
     #[cfg(not(test))]
     let client = CLIENT;
     #[cfg(test)]
-    let mock = {
-        let text = CLIENT
-            .replace("[Net.Dns]::GetHostAddresses($fqdn)", "@('10.0.0.8')")
-            .replace("New-CimSession", "New-SyntheticSession")
-            .replace("Get-CimInstance", "Get-SyntheticInstance")
-            .replace("Remove-CimSession", "Remove-SyntheticSession");
-        assert!(
-            !text.contains("Net.Dns")
-                && !text.contains("CimSession -ComputerName")
-                && !text.contains("Get-CimInstance")
-        );
-        format!(
-            "{}\n{}",
-            include_str!("../../../../tests/managed-fixture.ps1"),
-            text
-        )
-    };
+    let mock = mock_client("");
     #[cfg(test)]
     let client = mock.as_str();
+    exec_request(input, client)
+}
+
+#[cfg(test)]
+fn mock_client(scenario: &str) -> String {
+    let text = CLIENT
+        .replace("[Net.Dns]::GetHostAddresses($fqdn)", "@('10.0.0.8')")
+        .replace("New-CimSession", "New-SyntheticSession")
+        .replace("Get-CimInstance", "Get-SyntheticInstance")
+        .replace("Remove-CimSession", "Remove-SyntheticSession");
+    assert!(
+        !text.contains("Net.Dns")
+            && !text.contains("CimSession -ComputerName")
+            && !text.contains("Get-CimInstance")
+    );
+    format!(
+        "$syntheticScenario = '{scenario}'\n{}\n{}",
+        include_str!("../../../../tests/managed-fixture.ps1"),
+        text
+    )
+}
+
+fn exec_request(input: &Request<'_>, client: &str) -> Result<Response, Status> {
     let bytes = serde_json::to_vec(input).map_err(|_| Status::Error)?;
     let dir = powershell()?;
     let started = Instant::now();
@@ -163,10 +170,18 @@ fn assemble(
         if batch.rows.len() > q.limit || batch.rows.iter().any(|r| r.len() != q.fields.len()) {
             batch = Batch::empty(Status::Error);
         }
-        stop = (!matches!(
-            batch.status,
-            Status::Success | Status::Partial | Status::Unsupported
-        )) || (q.kind == super::Kind::Computer && batch.status != Status::Success);
+        // SecurityCenter2 is complementary; namespace-local errors must not block CIMv2 reads.
+        stop = if q.kind == super::Kind::Av {
+            matches!(
+                batch.status,
+                Status::AuthFailed | Status::Unreachable | Status::Timeout
+            )
+        } else {
+            (!matches!(
+                batch.status,
+                Status::Success | Status::Partial | Status::Unsupported
+            )) || (q.kind == super::Kind::Computer && batch.status != Status::Success)
+        };
         report.add(q.kind, batch);
     }
     report.finish()
@@ -259,6 +274,83 @@ mod tests {
             let failed = assemble(mode, "pc.lab.test", &q, Err(status));
             assert_eq!(failed.inventory, status);
             assert_eq!(failed.installation, "inconclusive");
+        }
+    }
+
+    #[test]
+    fn winrm_kerberos_and_security_center_errors_are_classified_independently() {
+        let mode = Mode::Full;
+        let queries = plan(mode, true);
+        let run = |scenario: &str| {
+            assemble(
+                mode,
+                "pc.lab.test",
+                &queries,
+                exec_request(
+                    &Request {
+                        host_name: "pc.lab.test",
+                        address: Ipv4Addr::new(10, 0, 0, 8),
+                        queries: &queries,
+                    },
+                    &mock_client(scenario),
+                ),
+            )
+        };
+        for scenario in ["av-denied", "av-unsupported"] {
+            let result = run(scenario);
+            assert_eq!(result.products, ["Traps Lab"], "{scenario}");
+            assert_eq!(result.versions, ["demo"], "{scenario}");
+            let av = result.sources.iter().find(|s| s.antivirus).unwrap().status;
+            assert_eq!(
+                av,
+                if scenario == "av-denied" {
+                    Status::AccessDenied
+                } else {
+                    Status::Unsupported
+                }
+            );
+            assert_eq!(
+                result
+                    .sources
+                    .iter()
+                    .find(|s| s.name == "Procesador")
+                    .unwrap()
+                    .status,
+                Status::Success,
+                "{scenario}: SecurityCenter2 failure must not abort CIMv2 queries"
+            );
+            assert_eq!(result.inventory, Status::Partial);
+            assert_eq!(result.installation, "inconclusive");
+        }
+        for (scenario, expected) in [
+            ("service-auth-spn", Status::AuthFailed),
+            ("service-auth-skew", Status::AuthFailed),
+            ("service-auth-logon", Status::AuthFailed),
+            ("service-wsman-unmapped", Status::AuthFailed),
+            ("service-wsman-untrusted", Status::AuthFailed),
+            ("service-wsman-timeout", Status::Timeout),
+            ("service-wsman-unreachable", Status::Unreachable),
+            ("service-denied", Status::AccessDenied),
+        ] {
+            let result = run(scenario);
+            let svc = result
+                .sources
+                .iter()
+                .find(|s| s.name == "Servicios de Windows")
+                .unwrap()
+                .status;
+            assert_eq!(svc, expected, "{scenario}");
+            assert_eq!(
+                result
+                    .sources
+                    .iter()
+                    .find(|s| s.name == "Programas Win32 · CIM")
+                    .unwrap()
+                    .status,
+                Status::NotAttempted,
+                "{scenario}: transport/auth/permission failure on CIMv2 must stop"
+            );
+            assert_eq!(result.installation, "inconclusive");
         }
     }
 }

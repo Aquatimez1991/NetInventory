@@ -118,3 +118,31 @@ test("up to 1024 observations, bounded bytes, no merging based on IP", async () 
   await assert.rejects(readBatch([pack(...list, records[4])], now), /1024/);
   await assert.rejects(readBatch([{ size: 8 * 1024 * 1024 + 1 }], now), /MiB/);
 });
+test("priority fields from scans are searchable directly without expanding cards", () => {
+  const row = {
+    ...sample,
+    diagnostic: {
+      at: 25,
+      report: {
+        name: "LAB-07",
+        remote: true,
+        inventory: "accessDenied",
+        contradiction: true,
+        products: ["Cortex XDR Agent"],
+        versions: ["8.4.0.100"],
+        serviceStates: ["Detenido"],
+        sources: [{ antivirus: true, status: "accessDenied", detail: [] }],
+      },
+    },
+  };
+  const coverage = fromScan(row);
+  assert.equal(coverage.queryStatus, "Acceso denegado");
+  assert.deepEqual(coverage.securityProducts, ["Cortex XDR Agent"]);
+  assert.deepEqual(coverage.versions, ["8.4.0.100"]);
+  assert.deepEqual(coverage.serviceStates, ["Detenido"]);
+  assert.equal(coverage.contradiction, true);
+  assert.equal(coverage.antivirus, "unknown");
+  for (const term of ["acceso denegado", "8.4.0.100", "detenido", "cortex xdr"]) {
+    assert.equal(filterCoverage([coverage], "all", term).length, 1, term);
+  }
+});

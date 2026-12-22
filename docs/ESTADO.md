@@ -1,5 +1,57 @@
 # Estado del desarrollo · 21/12/2026
 
+## 0.4.2 · Consolidación por sede, endurecimiento P0 y exportación CSV
+
+Reconcilia la documentación pendiente del commit `f061e53` (`SiteCoverage.tsx`, `siteSummary.ts`, incremento de versión a `0.4.2` y tests iniciales de sede) junto con la continuidad funcional orientada a obtención, validación y consolidación de evidencia administrativa. Decisiones en [ADR-020](DECISIONES.md#adr-020--endurecimiento-del-proveedor-remoto-clasificación-winrmkerberos-y-evaluación-de-fuentes--21122026), [ADR-021](DECISIONES.md#adr-021--consolidación-por-sede-exportación-csv-tabular-y-lote-autorizado--21122026) y [ADR-022](DECISIONES.md#adr-022--evaluación-de-segmentos-enrutados--21122026).
+
+### Qué se incorporó / reutilizó
+
+- **Reutilizado de `f061e53` (0.4.2):** `src/siteSummary.ts`, `src/SiteCoverage.tsx`, integración de la pestaña **Por sede** en `src/Coverage.tsx`, estilos de sede en `src/coverage.css`, `tests/siteSummary.test.mjs` y versiones `0.4.2` en `Cargo.lock`, `crates/engine/Cargo.toml`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`, `package.json`, `package-lock.json` y `src-tauri/src/executive/tests.rs`.
+- **P0 · Proveedor remoto y matriz de evidencia (sin dictámenes ficticios):**
+  - `crates/engine/src/inventory.rs`: `Win32_InstalledWin32Program` (`root\cimv2`) pasa a ejecutarse antes de `AntiVirusProduct` (`root\SecurityCenter2`). Se añade `contradiction: bool` (solo ante discrepancias entre fuentes `Success` completadas o estados mixtos de servicio). `installation` permanece estrictamente en `"inconclusive"` bajo `candidates-0.2.0`.
+  - `crates/engine/src/inventory/managed.ps1` y `managed.rs`: `[Console]::InputEncoding` en UTF-8 sin BOM; ampliación de `Get-ReadFailure` con códigos documentados de Microsoft (`0x80090311`, `0x80090322`, `0x80090324`, `0x8033809d`, `0x803380e4` -> `authFailed`; `0x80338126` -> `unreachable`); los fallos locales de `root\SecurityCenter2` (`accessDenied`, `unsupported`, `error`) ya no abortan el resto de consultas `root\cimv2`. `authFailed`, `unreachable` y `timeout` siguen deteniendo inmediatamente.
+  - `crates/engine/src/job.rs`: `InventoryEvidence` añade `remote`, `rule` y `contradiction` para trazabilidad exacta.
+  - `tests/managed-fixture.ps1` y pruebas en `inventory.rs` / `managed.rs`: matriz sintética de escenarios (instalado con versión y servicio en ejecución, servicio detenido, ausente en Security Center / Server, evidencias contradictorias, estados mixtos, equipo sin indicios, consulta denegada, fallos Kerberos/WinRM).
+- **P1 · Exportación CSV tabular (`src-tauri/src/csv_export.rs`):** nuevo comando Tauri `export_coverage_csv` basado exclusivamente en `Engine::report(id)` (sin carga arbitraria por IPC), UTF-8 con BOM, CRLF, neutralización de inyección de fórmulas (`=`, `+`, `-`, `@`, tabulador, CR y bidireccionales), una línea física por registro, fecha UTC ISO-8601 y columnas compatibles con reimportación en `src/assetTable.ts`. Accesible desde **Cobertura → Escaneo → Exportar CSV…** y **Informe → CSV tabular UTF-8 (.csv)**.
+- **P1 · Columnas prioritarias, consolidación por sede y lote autorizado:**
+  - `src/coverageModel.ts`, `src/Coverage.tsx` y `src/assetTable.ts` exponen directamente sin expandir fichas: `Equipo`, `IP`, `Consulta`, `Antivirus`, `Productos registrados`, `Cortex XDR`, `Producto de seguridad`, `Versión`, `Servicio`, `Fuente` y `Fecha` (búsqueda sobre todos estos campos). `assetTable.ts` admite columnas opcionales de seguridad exigiendo `Fuente` y `Fecha` UTC y manteniendo `complete = false` y `cortex = "unknown"`.
+  - `src/siteSummary.ts` y `src/SiteCoverage.tsx` separan contadores numéricos de `complete`, `partial`, `accessDenied`, `authFailed`, `timeout`, `unreachable`, `unsupported`, `identityMismatch`, `queryErrors` y `unchecked`, y añaden la tabla consolidada de registros del segmento `/24` manteniendo filas directas e importadas separadas.
+  - `src/model.ts` (`isFqdnCandidate`, `eligibleBatchTargets`), `src/Results.tsx` y `src/App.tsx`: `Recheck` ofrece referencia FQDN opcional desde el lote importado (sin aprobar automáticamente) y `BatchVerify` permite **Consultar lote autorizado…** únicamente con pares `IP -> FQDN` no ambiguos del archivo de TI (nunca respuestas ICMP ni caché DNS), ejecución secuencial vía `verify_selected`, cancelable y con parada inmediata ante `authFailed` o falta de dominio. `localReading()` sigue limitado a la estación local tras finalizar el descubrimiento.
+- **P2 · Segmentos enrutados:** evaluados y documentados en [ADR-022](DECISIONES.md#adr-022--evaluación-de-segmentos-enrutados--21122026) sin ampliar automáticamente el alcance de `scope.rs` ni `discovery.rs`.
+
+### Verificación ejecutada en Windows x64 (21/12/2026)
+
+| Comando | Resultado |
+|---|---|
+| `npm.cmd run lint` (Biome) | PASA. 22 archivos verificados, 0 errores y 0 advertencias (tras cambiar `div` a `section` en `SiteCoverage.tsx`). |
+| `npm.cmd test` (`node --test tests/*.test.mjs`) | PASA. **38/38** pruebas (antes 33). Incluye objetivos de lote autorizados, contradicción, campos prioritarios buscables, ida y vuelta CSV y contadores de sede. |
+| `npm.cmd run build` (`tsc --noEmit && vite build`) | PASA. Bundle de producción generado en `dist/`. |
+| `cargo fmt --all -- --check` | PASA. |
+| `cargo clippy --workspace --all-targets --offline --locked -- -D warnings` | PASA. Sin advertencias de código (aviso previo de Cargo sobre hard links en OneDrive). |
+| `cargo test --workspace --offline --locked` (con entorno MSVC `vcvars64.bat`) | PASA. **36/36** pruebas (`netinventory`: 12; `netinventory-engine`: 24; 0 fallos). Incluye pruebas PowerShell sintéticas para `SecurityCenter2` y códigos WinRM/Kerberos, matriz de 8 escenarios de evidencia y exportación CSV. |
+| `cargo build --release --offline --locked --workspace --features tauri/custom-protocol` | PASA en 57,66 s (mismo paso de compilación que `.github/workflows/windows.yml`). |
+| `npm.cmd run tauri -- build --bundles nsis -- --offline --locked` | PASA (ejecutado con acceso a la caché local de Windows tras el fallo de descarga offline de `nsis-3.13.zip` dentro del entorno aislado). Generó `netinventory.exe` (9 605 120 bytes) y `NetInventory_0.4.2_x64-setup.exe` (2 199 634 bytes, 2,10 MiB). |
+
+**Distribución local** en `output/NetInventory-0.4.2-windows-x64/` (sin firma Authenticode institucional; excluida de Git):
+
+| Archivo | SHA-256 |
+|---|---|
+| `netinventory.exe` | `5a43652edd2c252dddb4cb637b81d1469bba45670cee23b5a5d53542c081d681` |
+| `NetInventory_0.4.2_x64-setup.exe` | `0507fea2ed948480b3f87f7b0b94beab78bec337d8c4e01f747613f4ded97734` |
+| `THIRD_PARTY.txt` | `f7064b4d016380dd9f1722bf79daffba3de6150b8bea2d1e079e99df22d4a9f5` |
+
+**No ejecutado / bloqueado en esta intervención:**
+- No se ejecutaron escaneos en redes reales ni sesiones WinRM/Kerberos remotas contra equipos de dominio (sin laboratorio autorizado conectado).
+- No se contrastaron firmas reales de Cortex XDR ni el comportamiento real de `Win32_InstalledWin32Program` / `StdRegProv` en estaciones cliente o Windows Server de referencia.
+- No se ejecutó la instalación del paquete NSIS, no se verificó el instalador con `7z t` (no disponible en el entorno), ni se probó el diálogo nativo `rfd` de exportación CSV o la firma Authenticode institucional en WebView2.
+- No se ejecutó una nueva sesión interactiva de Playwright sobre `tests/lab.html` para la tabla ampliada de `Coverage` / `SiteCoverage` ni la ventana `BatchVerify`.
+
+### Qué falta (requisitos técnicos y administrativos)
+- Laboratorio Windows autorizado (dominio AD, DNS único, WinRM habilitado por TI, estaciones cliente y Server con y sin Cortex XDR, versiones objetivo conocidas, caso de acceso denegado y fallo Kerberos).
+- Decisión y validación de firmas exactas por versión/arquitectura para salir de `inconclusive`, y medición de latencia de `StdRegProv` (32/64) frente a `Win32_InstalledWin32Program`.
+- Política firmada de segmentos aprobados y reglas de firewall/PKI/SPN para abordar redes enrutadas (ADR-022).
+- Persistencia SQLite, historial, retención/purga y firma Authenticode institucional (F3).
+
 ## 0.4.1 · Rango completo en los tres modos
 
 Incremento sobre 435efd1. [ADR-019](DECISIONES.md#adr-019--separación-de-la-confirmación-del-segmento-y-la-lectura-de-windows--21122026), [confirmación de laboratorio](images/completo-rango-041.png) y [ejemplo de ficha](images/ficha-segmento-041.png).

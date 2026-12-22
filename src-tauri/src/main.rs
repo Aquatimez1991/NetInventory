@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod coverage;
+mod csv_export;
 mod executive;
 
 use netinventory_engine::{
@@ -169,6 +170,7 @@ fn main() {
             get_snapshot,
             change_scan,
             executive::export_report,
+            csv_export::export_coverage_csv,
             coverage::save_local_card,
             verify_selected,
             check_workstation

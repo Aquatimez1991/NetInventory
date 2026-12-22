@@ -82,6 +82,7 @@ export type Diagnostic = {
     versions: string[];
     serviceStates: string[];
     rule: string;
+    contradiction?: boolean;
     installation: "inconclusive";
     inventory: Status;
     sources: {
@@ -98,6 +99,7 @@ export type Edition = "executive" | "technical";
 export interface Gateway {
   saveCard: (at: number) => Promise<boolean>;
   exportReport: (id: number, format: "pdf" | "docx", edition: Edition) => Promise<boolean>;
+  exportCsv: (id: number) => Promise<boolean>;
   list: () => Promise<Network[]>;
   preview: (nic: Network, spec: string, mode: Mode) => Promise<Preview>;
   start: (id: number, approved: boolean) => Promise<Snapshot>;
@@ -219,8 +221,67 @@ export function fields(row: Row) {
         : r
           ? sourceLabels[r.inventory]
           : "Sin consultar",
-    cortex: r ? (hasEvidence(row) ? "Con indicios" : "No concluyente") : "Sin verificar",
+    cortex: r
+      ? r.contradiction
+        ? "Contradictorio"
+        : hasEvidence(row)
+          ? "Con indicios"
+          : "No concluyente"
+      : "Sin verificar",
   };
+}
+
+// Explicit FQDN references from imported TI batches only. Never derives targets
+// from ICMP responses, ARP neighbors or local DNS cache hints.
+export function isFqdnCandidate(value: string): boolean {
+  const name = value.trim();
+  if (!name || name.length > 253 || !name.includes(".")) return false;
+  const labels = name.split(".");
+  if (
+    labels.some(
+      (label) =>
+        !label ||
+        label.length > 63 ||
+        label.startsWith("-") ||
+        label.endsWith("-") ||
+        !/^[A-Za-z0-9-]+$/.test(label),
+    )
+  )
+    return false;
+  const host = labels[0];
+  return host.toLowerCase() !== "localhost" && /[A-Za-z]/.test(host);
+}
+
+export function eligibleBatchTargets(
+  scan: Scan | null,
+  files: CoverageRow[],
+  mode: InventoryMode,
+): { targets: Target[]; ambiguous: string[] } {
+  if (!scan || !files.length) return { targets: [], ambiguous: [] };
+  const scanned = new Set(scan.snapshot.rows.map((row) => row.ip));
+  const localIp = scan.preview.interface.ip;
+  const namesByIp = new Map<string, Set<string>>();
+  for (const record of files) {
+    if (!record.ip || record.ip === localIp || !scanned.has(record.ip)) continue;
+    if (!isFqdnCandidate(record.device)) continue;
+    const normalized = record.device.trim();
+    const set = namesByIp.get(record.ip) ?? new Set<string>();
+    set.add(normalized.toLowerCase());
+    namesByIp.set(record.ip, set);
+  }
+  const targets: Target[] = [];
+  const ambiguous: string[] = [];
+  const ordered = [...namesByIp.keys()].sort((a, b) => numeric(a) - numeric(b));
+  for (const ip of ordered) {
+    const set = namesByIp.get(ip);
+    if (!set || set.size !== 1) {
+      ambiguous.push(ip);
+      continue;
+    }
+    const host = files.find((r) => r.ip === ip && isFqdnCandidate(r.device))?.device.trim() ?? "";
+    if (host) targets.push({ ip, host, mode });
+  }
+  return { targets, ambiguous };
 }
 export function applyRead(
   scan: Scan | null,

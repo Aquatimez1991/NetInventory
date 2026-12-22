@@ -1,6 +1,8 @@
 # PRD — NetInventory
 Versión 0.1 · Propuesta para desarrollo · Windows-first · Nombre provisional
 
+> **Nota de estado (0.4.2 · 21/12/2026):** Los requisitos originales se conservan sin alterar. La aplicación preliminar 0.4.2 cubre parcialmente RF01–RF09 y RF12 en memoria (descubrimiento directo IPv4, modos Rápido/Seguridad/Completo, inventario local WMI + HKLM 32/64, proveedor remoto CIM/WinRM/Kerberos con verificación de identidad y lote autorizado desde FQDN explícito, consolidación tabular y por sede `/24` con columnas prioritarias, exportación PDF/DOCX/CSV con protección contra fórmulas e importación JSON/CSV/TSV). Permanecen pendientes: validación en laboratorio autorizado de firmas de Cortex XDR y del proveedor remoto (RF07), `HKLM` remoto, perfiles alternativos (RF05), historial SQLite (RF11) y política de segmentos enrutados. Consulta [docs/ESTADO.md](docs/ESTADO.md) y [docs/DECISIONES.md](docs/DECISIONES.md).
+
 ## 1. Problema y objetivo
 Las herramientas de administración de agentes muestran principalmente equipos registrados en ellas; se requiere una fuente independiente que descubra dispositivos presentes en la red y consulte su inventario directamente. La aplicación permitirá localizar equipos con o sin Cortex XDR, sin necesitar conexión a la consola del proveedor, e identificar aquellos que requieren validación manual. Referentes: Advanced IP Scanner (simplicidad de descubrimiento), Lansweeper (inventario autenticado). No copiar identidad visual ni código propietario.
 

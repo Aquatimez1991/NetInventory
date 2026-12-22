@@ -172,10 +172,15 @@ export function InventoryDetail({ diagnostic }: { diagnostic: Diagnostic }) {
           <div className="notice">
             <Info />
             <div>
-              <strong>Cortex XDR · No concluyente</strong>
+              <strong>
+                {r.contradiction
+                  ? "Cortex XDR · Evidencias contradictorias"
+                  : "Cortex XDR · No concluyente"}
+              </strong>
               <p>
-                Las coincidencias por nombre son indicios. Faltan firmas validadas para confirmar
-                instalación o ausencia. Un servicio en ejecución no acredita protección.
+                {r.contradiction
+                  ? "Las fuentes leídas presentan discrepancias entre producto y servicio o estados mixtos. Se requiere revisión manual."
+                  : "Las coincidencias por nombre son indicios. Faltan firmas validadas para confirmar instalación o ausencia. Un servicio en ejecución no acredita protección."}
               </p>
               {r.remote && (
                 <p>La consulta remota de programas Win32 no verifica las dos vistas de HKLM.</p>

@@ -59,8 +59,11 @@ fn encode(data: &InventoryEvidence, ip: Option<Ipv4Addr>) -> Option<Vec<u8>> {
         "cortex": cortex,
         "antivirus": av,
         "products": data.registered,
-        "evidence": format!("Inventario {} · Security Center {} · Cortex sin dictamen",
-            label(data.status), label(data.antivirus)),
+        "evidence": format!("Inventario {} · Security Center {} · {}{}",
+            label(data.status),
+            label(data.antivirus),
+            if data.contradiction { "evidencias contradictorias · " } else { "" },
+            "Cortex sin dictamen"),
         "complete": false,
     });
     serde_json::to_vec_pretty(&json!({"format":"netinventory.coverage/1","records":[record]})).ok()
@@ -113,6 +116,9 @@ mod tests {
             name: "LAB-01".into(),
             at: 1797710400000,
             mode: Mode::Security,
+            remote: false,
+            rule: "candidates-0.2.0".into(),
+            contradiction: false,
             status: Status::Partial,
             os: "excluded".into(),
             antivirus: Status::Partial,

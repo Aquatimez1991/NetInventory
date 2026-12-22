@@ -8,8 +8,9 @@ import {
   X,
   ArrowUp,
   ArrowDown,
+  FileDown,
 } from "lucide-react";
-import { type Scan, timestamp } from "./model";
+import { active, failure, type Scan, timestamp } from "./model";
 import { readInventory } from "./assetTable";
 import { InventoryFileButton } from "./InventoryFileButton";
 import { SiteCoverage, type SiteSource } from "./SiteCoverage";
@@ -31,10 +32,15 @@ const pageSize = 256;
 const columns = {
   device: "Equipo",
   ip: "IP",
-  cortex: "Cortex XDR",
+  queryStatus: "Consulta",
   antivirus: "Antivirus",
   products: "Productos registrados",
-  at: "Fecha de la fuente",
+  cortex: "Cortex XDR",
+  securityProducts: "Producto de seguridad",
+  versions: "Versión",
+  serviceStates: "Servicio",
+  source: "Fuente",
+  at: "Fecha",
 };
 type Sort = keyof typeof columns;
 const collator = new Intl.Collator("es", { numeric: true, sensitivity: "base" });
@@ -45,14 +51,23 @@ function value(row: CoverageRow, key: Sort) {
     case "antivirus":
       return avNames[row.antivirus];
     case "cortex":
-      return cortexNames[row.cortex];
+      return row.contradiction ? "Contradictorio" : cortexNames[row.cortex];
     case "products":
       return row.products.join(", ") || "—";
+    case "securityProducts":
+      return row.securityProducts?.join(", ") || "—";
+    case "versions":
+      return row.versions?.join(", ") || "—";
+    case "serviceStates":
+      return row.serviceStates?.join(", ") || "—";
+    case "queryStatus":
+      return row.queryStatus || (row.complete ? "Declarado completo · TI" : "Declarado por archivo");
     default:
       return row[key] || "—";
   }
 }
 function tone(row: CoverageRow, key: Sort) {
+  if (key === "cortex" && row.contradiction) return "caution";
   if (key !== "cortex" && key !== "antivirus") return "";
   const state = row[key];
   return state === "notDetected"
@@ -66,11 +81,13 @@ export function Coverage({
   request,
   files,
   setFiles,
+  exportCsv,
 }: {
   scan: Scan | null;
   request: Segment | null;
   files: CoverageRow[];
   setFiles: (files: CoverageRow[]) => void;
+  exportCsv?: (id: number) => Promise<boolean>;
 }) {
   const [external, setExternal] = useState(false);
   const [siteSource, setSiteSource] = useState<SiteSource | null>(null);
@@ -80,7 +97,9 @@ export function Coverage({
   const segment = useMemo(() => (range.trim() ? parseSegment(range) : null), [range]);
   const invalid = typeof segment === "string";
   const [loading, setLoading] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [filter, setFilter] = useState<CoverageFilter>("all");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -126,7 +145,22 @@ export function Coverage({
     setFilter("all");
     setQuery("");
     setError("");
+    setNotice("");
     move();
+  }
+  async function saveCsv() {
+    if (!scan || !exportCsv || active(scan.snapshot) || exportingCsv) return;
+    setExportingCsv(true);
+    setError("");
+    setNotice("");
+    try {
+      const ok = await exportCsv(scan.preview.id);
+      setNotice(ok ? "CSV guardado." : "Exportación cancelada.");
+    } catch (err) {
+      setError(failure(err));
+    } finally {
+      setExportingCsv(false);
+    }
   }
   useEffect(() => {
     if (!request) return;
@@ -168,12 +202,28 @@ export function Coverage({
             Nombre.
           </p>
         </div>
-        <InventoryFileButton
-          primary
-          disabled={loading}
-          label={loading ? "Leyendo…" : files.length ? "Reemplazar lote…" : "Importar datos…"}
-          pick={load}
-        />
+        <div className="coverageActions">
+          {!external && !siteSource && exportCsv && (
+            <button
+              type="button"
+              disabled={!scan || active(scan.snapshot) || exportingCsv || loading}
+              title={
+                scan && !active(scan.snapshot)
+                  ? "Exportar tabla del escaneo en CSV UTF-8 con protección de fórmulas"
+                  : "Disponible tras finalizar o cancelar el escaneo"
+              }
+              onClick={() => void saveCsv()}
+            >
+              <FileDown /> {exportingCsv ? "Exportando…" : "Exportar CSV…"}
+            </button>
+          )}
+          <InventoryFileButton
+            primary
+            disabled={loading}
+            label={loading ? "Leyendo…" : files.length ? "Reemplazar lote…" : "Importar datos…"}
+            pick={load}
+          />
+        </div>
       </div>
       <div className="bar">
         <div className="sheets">
@@ -212,8 +262,8 @@ export function Coverage({
             <div className="control">
               <Search />
               <input
-                aria-label="Buscar equipo, IP, fuente o antivirus"
-                placeholder="Equipo, IP, fuente o antivirus"
+                aria-label="Buscar equipo, IP, fuente, versión, servicio o antivirus"
+                placeholder="Equipo, IP, fuente, versión o antivirus"
                 type="search"
                 value={query}
                 onChange={(e) => {
@@ -229,6 +279,9 @@ export function Coverage({
         <div role="alert" className="alert">
           {error}
         </div>
+      )}
+      {notice && (
+        <output className="coverageNotice">{notice}</output>
       )}
     </>
   );
@@ -365,14 +418,19 @@ export function Coverage({
                       </button>
                     </td>
                     <td className="mono">{r.ip || "—"}</td>
-                    <td className={tone(r, "cortex")}>{value(r, "cortex")}</td>
+                    <td>{value(r, "queryStatus")}</td>
                     <td className={tone(r, "antivirus")}>{value(r, "antivirus")}</td>
                     <td className="coverageProducts">{value(r, "products")}</td>
+                    <td className={tone(r, "cortex")}>{value(r, "cortex")}</td>
+                    <td className="coverageProducts">{value(r, "securityProducts")}</td>
+                    <td>{value(r, "versions")}</td>
+                    <td>{value(r, "serviceStates")}</td>
+                    <td>{value(r, "source")}</td>
                     <td>{value(r, "at")}</td>
                   </tr>
                   {open && (
                     <tr className="coverageDetail">
-                      <td colSpan={6}>
+                      <td colSpan={11}>
                         <strong>
                           {r.device} · {r.source}
                         </strong>
